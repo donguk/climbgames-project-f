@@ -3,12 +3,12 @@ using UnityEngine;
 
 namespace ClimbGames.ProjectF
 {
-    // 로드 액션: 휘는 정도가 끊김 유예 시간(쿠션)을 정함
+    // 로드 액션: 로드가 휘는 형태
     public enum FishingRodAction
     {
-        Fast,       // 끝만 휨: 쿠션 적음
+        Fast,       // 끝만 휨
         Regular,
-        Slow,       // 깊게 휨: 가는 줄에 관대
+        Slow,       // 깊게 휨
     }
 
     // 줄 재질: 밀도(물에 뜨고 가라앉음, 무게)를 정함
@@ -30,6 +30,7 @@ namespace ClimbGames.ProjectF
         [Min(0.1f)] public float breakKg = 4f;              // 줄 강도 (kg)
         [Min(1f)] public float stretchPercent = 25f;        // 끊어질 때 늘어난 비율 (%, 모노 25 / 플로로 20 / 합사 4)
         [Min(0.01f)] public float diameterMm = 0.28f;       // 굵기 (mm)
+        [Min(0.1f)] public float breakTime = 1.5f;          // 끊김 한계를 넘은 채 버티는 시간 (초)
 
         // 재질 밀도 (kg/m³)
         public float MaterialDensity => material switch
@@ -52,6 +53,7 @@ namespace ClimbGames.ProjectF
             breakKg = 4f;
             stretchPercent = 25f;
             diameterMm = 0.28f;
+            breakTime = 1.5f;
         }
     }
 
@@ -91,14 +93,6 @@ namespace ClimbGames.ProjectF
         public FishingRodAction action = FishingRodAction.Regular;
         [Min(0.1f)] public float powerKg = 5f;          // 파워: 이 하중(kg)에서 로드가 RodPowerBendAngle 만큼 휨
 
-        // 끊김 한계를 넘은 채 버티는 시간 (초)
-        public float BreakTime => action switch
-        {
-            FishingRodAction.Fast => 1.2f,
-            FishingRodAction.Slow => 2.0f,
-            _ => 1.5f,
-        };
-
         public FishingRodSpec(int rodId)
         {
             SetupTempSpec(rodId);
@@ -125,20 +119,26 @@ namespace ClimbGames.ProjectF
         public FishingReelSpec Reel => reel;
         public FishingRodSpec Rod => rod;
 
+        // 줄 (FishingLine)
         public float BreakKg => Clamp(line.breakKg, 0.1f, 100f, 4f);
         public float BreakForce => BreakKg * FishingPhysics.KgToNewton;
-        // 드랙이 걸리는 장력 (줄 강도 대비 0~1): 줄 강도 × DragRatio 와 릴 최대 드랙 중 낮은 값
-        public float DragThreshold => Mathf.Clamp01(Mathf.Min(Mathf.Max(0f, reel.maxDragKg), BreakKg * FishingPhysics.DragRatio) / BreakKg);
-        public float DragSpeed => Mathf.Clamp(reel.dragSpeed, 0f, 10f);
-        public float DragReelScale => Mathf.Clamp01(reel.dragReelScale);
-        public float RetrieveSpeed => Mathf.Clamp(reel.retrieveSpeed, 0.1f, 10f);
-        public float BreakTime => rod.BreakTime;
-
+        public float BreakTime => Clamp(line.breakTime, 0.1f, 10f, 1.5f);
         // 줄 강성 (N, 줄을 1 배 늘리는 힘): 줄 강도에서 stretchPercent 만큼 늘어나게
         public float LineStiffness => BreakForce / (Clamp(line.stretchPercent, 1f, 100f, 25f) * 0.01f);
         public float LineDiameter => Clamp(line.diameterMm, 0.01f, 5f, 0.3f) * 0.001f;
         // 줄 1m 의 질량 (kg/m) = 재질 밀도 × 단면적
         public float LineDensity => line.MaterialDensity * Mathf.PI * LineDiameter * LineDiameter * 0.25f;
+
+        // 릴 (FishingReel)
+        // 드랙 노브 상한 (kg)
+        public float MaxDragKg => Clamp(reel.maxDragKg, 0.1f, 100f, 5f);
+        // 장비를 바꿀 때 드랙 노브 기본값 (kg): 줄 강도 × DefaultDragRatio 와 릴 최대 드랙 중 낮은 값
+        public float DefaultDragKg => Mathf.Min(MaxDragKg, BreakKg * FishingPhysics.DefaultDragRatio);
+        public float DragSpeed => Mathf.Clamp(reel.dragSpeed, 0f, 10f);
+        public float DragReelScale => Mathf.Clamp01(reel.dragReelScale);
+        public float RetrieveSpeed => Mathf.Clamp(reel.retrieveSpeed, 0.1f, 10f);
+
+        // 로드 (FishingRod)
         // 로드 휨 기준 하중 (N)
         public float RodReferenceForce => Clamp(rod.powerKg, 0.1f, 100f, 5f) * FishingPhysics.KgToNewton;
 

@@ -15,6 +15,8 @@ namespace ClimbGames.ProjectF
         private InputAction touchPosition;
         private InputAction touchDelta;
         private InputAction moveAction;
+        private InputAction dragUpAction;
+        private InputAction dragDownAction;
         private FishingPlayer player;
         private PlayerModel playerModel;
 
@@ -42,6 +44,8 @@ namespace ClimbGames.ProjectF
                 touchPosition = map.FindAction("Touch Position");
                 touchDelta = map.FindAction("Touch Delta");
                 moveAction = map.FindAction("Move");
+                dragUpAction = map.FindAction("Drag Up");
+                dragDownAction = map.FindAction("Drag Down");
             }
 
             player = FishingPlayerManager.Instance.LocalPlayer;
@@ -110,6 +114,12 @@ namespace ClimbGames.ProjectF
 
                 playerModel.Input.SetMovement(movement.x, movement.y);
             }
+
+            // 드랙 노브: 상태와 무관하게 (파이팅 중에도) 조절
+            if (dragUpAction != null && dragUpAction.WasPressedThisFrame())
+                playerModel.AdjustDrag(1);
+            if (dragDownAction != null && dragDownAction.WasPressedThisFrame())
+                playerModel.AdjustDrag(-1);
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             UpdateDebugKeys();

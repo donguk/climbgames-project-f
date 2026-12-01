@@ -112,9 +112,8 @@ namespace ClimbGames.ProjectF
                     }
                 }
 
-                // 줄 끊김 / 바늘 빠짐
-                FishingRod rod = Actor.Rod;
-                if (tension.OverTime > rod.BreakTime || tension.SlackTime > rod.SlackTime)
+                // 줄 끊김
+                if (tension.OverTime > Actor.Line.BreakTime)
                 {
                     fsm.ChangeState(FishLifeState.Escaped);
                     return;

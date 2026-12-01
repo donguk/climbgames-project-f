@@ -10,6 +10,7 @@ namespace ClimbGames.ProjectF
         private const float SurfacePitch = 10f;         // 수면에서 몸길이 이내일 때 최대 기울기 (deg): 수평으로 있어야 꼬리·머리가 안 나옴
         private const float DefaultBodyLength = 0.4f;   // 모델 렌더러가 없을 때 원래 몸길이 (m)
         private const float DefaultBodyTop = 0.08f;     // 모델 렌더러가 없을 때 입 기준 등 높이 (m)
+        private const float MinNoisyPullRatio = 0.1f;   // 노이즈로 흔든 목표 당김의 하한 (원래 당김 대비)
 
         [SerializeField] private Transform modelRoot;
         [SerializeField, Min(0f)] private float rotationSpeed = 6.0f;
@@ -170,6 +171,27 @@ namespace ClimbGames.ProjectF
             lineStretch = 0f;
         }
 
+        // 줄 복원 gain 에 물고기 장력 노이즈를 넣음
+        // 줄 힘 × gain = 바깥 헤엄 속도가 되는 곳에서 장력이 목표 당김(intent.pullForce)으로 맞춰지므로,
+        // 목표 당김을 노이즈만큼 흔들면 (gain = restoreGain · pull / (pull + noise)) 줄 물리의 실제 장력이 흔들림
+        // → 로드 휨·드랙·끊김 판정·게이지가 모두 같은 힘을 봄
+        float GetNoisyRestoreGain()
+        {
+            float gain = float.IsFinite(intent.restoreGain) ? Mathf.Max(0f, intent.restoreGain) : 0f;
+            float pull = intent.pullForce;
+            if (model == null || gain <= 0f || float.IsFinite(pull) == false || pull <= 0f)
+                return gain;
+
+            float jitter = float.IsFinite(intent.jitter) ? Mathf.Max(0f, intent.jitter) : 0f;
+            float noise = model.GetTensionNoise(Time.fixedTime) * jitter;
+            if (float.IsFinite(noise) == false)
+                return gain;
+
+            // 흔든 당김이 0 근처면 gain 이 튀므로 원래 당김의 MinNoisyPullRatio 배 아래로는 내리지 않음 (gain 최대 1 / 그 비율 배)
+            float noisyPull = Mathf.Max(pull * MinNoisyPullRatio, pull + noise);
+            return gain * pull / noisyPull;
+        }
+
         void FixedUpdate()
         {
             // 줄에 조인트로 매달린 뒤(회수)에는 물리가 움직임
@@ -233,7 +255,7 @@ namespace ClimbGames.ProjectF
             //    (넘친 만큼을 수평으로 더 옮기면 줄 위쪽 점 바로 아래를 지나쳐 프레임마다 좌우로 떨림)
             if (lineForce > 0f && lineDirection != Vector3.zero)
             {
-                float restoreSpeed = Mathf.Min(maxRestoreSpeed, lineForce * intent.restoreGain);
+                float restoreSpeed = Mathf.Min(maxRestoreSpeed, lineForce * GetNoisyRestoreGain());
                 next += lineDirection * Mathf.Min(restoreSpeed * dt, lineStretch * 0.5f);
                 next.y = Mathf.Min(next.y, surfaceLimitY);
             }

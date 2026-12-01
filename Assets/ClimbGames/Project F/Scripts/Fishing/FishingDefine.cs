@@ -24,7 +24,8 @@ namespace ClimbGames.ProjectF
     public static class FishingPhysics
     {
         public const float KgToNewton = 9.81f;
-        public const float DragRatio = 0.75f;           // 드랙 = 줄 강도의 75% (릴 최대 드랙이 더 낮으면 그 값)
+        public const float DefaultDragRatio = 0.75f;    // 드랙 노브 기본값 = 줄 강도의 75% (릴 최대 드랙이 더 낮으면 그 값)
+        public const float DragStepKg = 0.25f;          // 드랙 노브 한 칸 (kg)
         public const float PressureReference = 0.6f;    // 물고기 힘 대비 장력이 이 비율 이상이면 압박 최대
         public const float PressureExponent = 2f;       // 압박이 모자랄 때 소모가 줄어드는 정도 (장비 열세 페널티)
         public const float RodPowerBendAngle = 60f;     // 로드 파워(kg) 하중일 때 휨 각도 (deg)

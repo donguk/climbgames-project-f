@@ -554,6 +554,7 @@ Transform:
   m_Children:
   - {fileID: 683786333418352612}
   - {fileID: 5916774726803691281}
+  - {fileID: 4718293056172839462}
   m_Father: {fileID: 1660799581146449646}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &396679297153604874
@@ -1511,6 +1512,55 @@ Transform:
   m_Children: []
   m_Father: {fileID: 6956113749453635139}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &4718293056172839461
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4718293056172839462}
+  - component: {fileID: 4718293056172839463}
+  m_Layer: 0
+  m_Name: FishingReel
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4718293056172839462
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4718293056172839461}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 6956113749453635139}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4718293056172839463
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4718293056172839461}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 021ae1d0a1e4425a89167d9eb2d086b6, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.FishingReel
+  maxDragKg: 5
+  dragKg: 3
+  dragSpeed: 1.5
+  dragReelScale: 0.3
+  retrieveSpeed: 1
 --- !u!1 &5056331567691950992
 GameObject:
   m_ObjectHideFlags: 0
@@ -1730,6 +1780,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.Project_HC.FishingManager
   fishingCharacter: {fileID: 5960676919342412085}
   fishingRod: {fileID: 396679297153604874}
+  fishingReel: {fileID: 4718293056172839463}
   fishingLine: {fileID: 3964598790634156645}
   fishingBobber: {fileID: 8279095951030254376}
   fishingHook: {fileID: 3750939044426369172}

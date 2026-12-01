@@ -3,30 +3,29 @@ using UnityEngine;
 namespace ClimbGames.ProjectF
 {
     // 파이팅 중 줄 텐션: 낚시 동작 FightingState 의 Tick 한 곳만 씀, 나머지(생애 주기·패턴·UI)는 읽기만
+    // 판정은 모두 실제 장력(N) 대 장비 값(N), Gauge(0~1)는 UI 표시 전용
     public class LineTensionModel
     {
         private float lineForce;        // 줄 물리의 실제 팁 장력 (N)
-        private float lineTension;      // 줄 강도 대비 장력 + 노이즈 (0~1)
-        private float current;          // 게이지 값: lineTension 을 따라감 (0~1)
-        private float overTime;         // 끊김 한계를 넘은 시간
-        private float slackTime;        // 줄이 느슨한 시간
+        private float gauge;            // UI 게이지: 장력 / 줄 강도를 부드럽게 따라감 (0~1, 판정에 쓰지 않음)
+        private float overTime;         // 줄 강도를 넘은 채 이어진 시간
         private bool isDragging;        // 드랙으로 줄이 풀리는 중
+        private float dragExcess;       // 드랙 힘을 넘은 정도 (0: 드랙 힘, 1: 줄 강도)
 
         public float LineForce => lineForce;
-        public float LineTension => lineTension;
-        public float Current => current;
+        public float Gauge => gauge;
         public float OverTime => overTime;
-        public float SlackTime => slackTime;
         public bool IsDragging => isDragging;
+        public float DragExcess => dragExcess;
 
         // 파이팅 시작
         public void Reset()
         {
             lineForce = 0f;
-            lineTension = current = 0f;
+            gauge = 0f;
             overTime = 0f;
-            slackTime = 0f;
             isDragging = false;
+            dragExcess = 0f;
         }
 
         // 파이팅 끝: 지난 줄 힘·드랙·끊김 누적이 다음 물고기에 남지 않게 (게이지 값은 남김)
@@ -34,38 +33,41 @@ namespace ClimbGames.ProjectF
         {
             lineForce = 0f;
             overTime = 0f;
-            slackTime = 0f;
             isDragging = false;
+            dragExcess = 0f;
         }
 
         // 매 물리 스텝 (줄 물리를 푼 뒤)
-        // tipTension: 줄 물리의 팁 장력(N), noise: 물고기 장력 노이즈(N, 감는 중이면 0), reel: 릴 입력(0~1)
-        public void Tick(float deltaTime, float tipTension, float noise, float reel, FishingRod rod)
+        // tipTension: 줄 물리의 팁 장력(N, 물고기 노이즈는 물고기 움직임으로 이미 들어 있음)
+        public void Tick(float deltaTime, float tipTension, FishingActor actor)
         {
-            // solver 가 한 번이라도 NaN 을 내면 current 에 굳어 끊김·드랙 판정이 사라지므로 막음
+            float breakForce = Mathf.Max(0.1f, actor.Line.BreakForce);
+            float dragForce = Mathf.Max(0f, actor.Reel.DragForce);
+
+            // solver 가 한 번이라도 NaN 을 내면 끊김·드랙 판정이 사라지므로 막음
             lineForce = float.IsFinite(tipTension) ? Mathf.Max(0f, tipTension) : 0f;
-            float breakForce = Mathf.Max(0.1f, rod.BreakForce);
 
-            // 노이즈는 물고기 힘 기준 (N) 이라 줄 강도로 나눠 비율로 (굵은 줄일수록 게이지 흔들림이 작음)
-            float tension = (lineForce + (float.IsFinite(noise) ? noise : 0f)) / breakForce;
-            lineTension = Mathf.Clamp01(tension);
-            current = Mathf.MoveTowards(current, lineTension, deltaTime);
-
-            // 끊김 누적: 한계를 넘었거나, 드랙이 풀리는 중에 억지로 감을 때 (드랙은 지난 스텝 값)
-            bool overPull = isDragging && reel > 0f;
-            if (current >= rod.BreakThreshold || overPull)
+            // 끊김: 줄 강도 이상이 breakTime 동안 이어지면 (줄 탄성으로 잠깐 버팀)
+            if (lineForce >= breakForce)
+            {
                 overTime += deltaTime;
+                Debug.Log($"[LineTension] overtime: {overTime} ");
+            }
             else
                 overTime = 0f;
 
-            // 줄이 느슨한 시간: 노이즈를 뺀 실제 장력(N)을 절대값과 비교 (줄 강도와 무관, 노이즈가 느슨함을 가리지 않게)
-            if (lineForce <= rod.SlackForce)
-                slackTime += deltaTime;
+            // 드랙: 드랙 힘을 넘으면 줄이 풀림 (드랙 힘이 줄 강도 이상이면 드랙보다 끊김이 먼저)
+            isDragging = lineForce > dragForce;
+            // 넘은 정도: 드랙 힘 ~ 줄 강도 구간 비율. 그 구간이 아주 좁으면(노브 ≈ 줄 강도) 0 → 1 로 튀지 않게 분모를 줄 강도의 10% 이상으로
+            if (isDragging == false)
+                dragExcess = 0f;
+            else if (dragForce >= breakForce)
+                dragExcess = 1f;
             else
-                slackTime = 0f;
+                dragExcess = Mathf.Clamp01((lineForce - dragForce) / Mathf.Max(0.1f * breakForce, breakForce - dragForce));
 
-            // 드랙: 한계를 넘으면 줄이 풀림 (푸는 양은 FightingState 가 이 값으로 정함)
-            isDragging = current > rod.DragThreshold;
+            // UI 게이지
+            gauge = Mathf.MoveTowards(gauge, Mathf.Clamp01(lineForce / breakForce), deltaTime);
         }
     }
 }

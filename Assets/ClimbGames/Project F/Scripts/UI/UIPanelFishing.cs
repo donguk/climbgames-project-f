@@ -29,6 +29,10 @@ namespace ClimbGames.ProjectF
         [SerializeField] private TMP_Text txt_tension_value;
         [SerializeField] private Button btn_get;
         [SerializeField] private TMP_Text txt_line_length;
+        [SerializeField] private Button btn_drag_up;
+        [SerializeField] private Button btn_drag_down;
+        [SerializeField] private TMP_Text txt_drag;
+        [SerializeField] private GameObject obj_drag_warning;   // 노브가 줄 강도 이상: 드랙이 줄을 지켜 주지 못함
 
         private CastingState castingState = CastingState.None;
         private int loadingDirection = 1;
@@ -64,6 +68,21 @@ namespace ClimbGames.ProjectF
             btn_get.OnClickAsObservable().Subscribe(_ => localPlayer.TakeHookedFish()).AddTo(this);
 
             localPlayer.Model.LineLength.Subscribe(_ => txt_line_length.text = $"{_:0.##}m").AddTo(this);
+
+            // 드랙 노브 (파이팅 중에도 조절)
+            if (btn_drag_up != null)
+                btn_drag_up.OnClickAsObservable().Subscribe(_ => localPlayer.Model.AdjustDrag(1)).AddTo(this);
+            if (btn_drag_down != null)
+                btn_drag_down.OnClickAsObservable().Subscribe(_ => localPlayer.Model.AdjustDrag(-1)).AddTo(this);
+            localPlayer.Model.DragKg.Subscribe(_ => OnChangeDrag(_)).AddTo(this);
+        }
+
+        void OnChangeDrag(float dragKg)
+        {
+            if (txt_drag != null)
+                txt_drag.text = $"Drag {dragKg:0.00}kg";
+            if (obj_drag_warning != null)
+                obj_drag_warning.SetActive(localPlayer.Model.IsDragOverLine);
         }
 
         void Update()
@@ -89,8 +108,9 @@ namespace ClimbGames.ProjectF
             {
                 LineTensionModel tension = localPlayer.Model.Tension;
 
-                sld_tension_gauge.value = tension.Current;
-                txt_tension_value.text = $"{tension.Current:0.##}";
+                // 게이지는 표시 전용 (장력 / 줄 강도), 텍스트는 실제 장력 (kg)
+                sld_tension_gauge.value = tension.Gauge;
+                txt_tension_value.text = $"{tension.LineForce / FishingPhysics.KgToNewton:0.0}kg";
             }
 
             localPlayer.Model.Input.SetMovement(ui_joystick.Horizontal, ui_joystick.Vertical);

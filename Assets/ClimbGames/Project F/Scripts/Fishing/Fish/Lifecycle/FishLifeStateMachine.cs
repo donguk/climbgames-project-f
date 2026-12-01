@@ -16,7 +16,7 @@ namespace ClimbGames.ProjectF
     {
         private readonly FishingContext context;
 
-        public FishLifeStateMachine(FishingContext context) : base("<color=blue>Fish</color>", false)
+        public FishLifeStateMachine(FishingContext context) : base("<color=blue>Fish</color>", true)
         {
             this.context = context;
 

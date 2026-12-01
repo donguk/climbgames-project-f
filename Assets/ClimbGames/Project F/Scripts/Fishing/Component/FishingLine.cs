@@ -18,6 +18,12 @@ namespace ClimbGames.ProjectF
         [SerializeField] private float totalLength;
         [SerializeField] private bool showDebug;
 
+        [Header("Line Strength")]
+        [Tooltip("줄 강도 (N): 실제 팁 장력이 이 값 이상으로 breakTime 동안 이어지면 줄이 끊김")]
+        [SerializeField, Min(0.1f)] private float breakForce = 10f;
+        [Tooltip("줄 강도를 넘은 채 버티는 시간 (초)")]
+        [SerializeField, Min(0.1f)] private float breakTime = 1.5f;
+
         [Header("Stretch")]
         [SerializeField] private float stiffness = 150f;            // 줄을 1 배 늘리는 데 드는 힘 (N), 높을수록 덜 늘어나고 빠르게 떨림
 
@@ -58,6 +64,8 @@ namespace ClimbGames.ProjectF
         private float lengthSpeed = float.PositiveInfinity;   // 줄 길이를 목표(totalLength)로 맞추는 속도 (m/s), SetLength 의 duration 으로 정함
 
         public float TotalLength => totalLength;
+        public float BreakForce => breakForce;
+        public float BreakTime => breakTime;
         public float Stiffness => stiffness;
         public FishingLineBody Body => lineBody;
         public Transform RodTip => rodTip;
@@ -66,11 +74,20 @@ namespace ClimbGames.ProjectF
         public FishingLinePoint EndPoint => endPoint;
         public FishingLinePoint HandlePoint => handlePoint;
 
-        // 장비 데이터(줄)로 강성·굵기·질량을 덮어씀 (직렬화 값은 장비가 없을 때의 기본값)
+        // 장비 데이터(줄)로 강도·강성·굵기·질량을 덮어씀 (직렬화 값은 장비가 없을 때의 기본값)
         public void ApplyGear(FishingGear gear)
         {
             if (gear == null)
                 return;
+
+            // 표 값이 NaN 이면 Mathf.Max 로 걸러지지 않으므로 그 값만 건너뜀 (직렬화 기본값 유지)
+            float gearBreakForce = gear.BreakForce;
+            if (float.IsFinite(gearBreakForce))
+                breakForce = Mathf.Max(0.1f, gearBreakForce);
+
+            float gearBreakTime = gear.BreakTime;
+            if (float.IsFinite(gearBreakTime))
+                breakTime = Mathf.Max(0.1f, gearBreakTime);
 
             float lineStiffness = gear.LineStiffness;
             if (float.IsFinite(lineStiffness) && lineStiffness > 0f)
