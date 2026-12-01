@@ -8,18 +8,18 @@ namespace ClimbGames.ProjectF
     {
         public class FreeState : LifeStateBase
         {
-            public FreeState(FishingPlayer player, FishLifeStateMachine fsm) : base(player, fsm)
+            public FreeState(FishingContext context, FishController fish) : base(context, fish)
             {
             }
 
             protected override void OnEnter()
             {
                 // 삭제
-                Player.DeleteHookedFish();
+                Fish.Despawn();
 
                 // 물고기가 bite 가능한 경우 접근
-                Player.MessageBroker.Receive<FishingEvent.OnHookGrounded>().Subscribe(_ => fsm.ChangeState(FishLifeState.Lured)).AddTo(this);
-                Player.MessageBroker.Receive<FishingEvent.OnBobberLandedWater>().Subscribe(_ => fsm.ChangeState(FishLifeState.Lured)).AddTo(this);
+                Events.Receive<FishingEvent.OnHookGrounded>().Subscribe(_ => fsm.ChangeState(FishLifeState.Lured)).AddTo(this);
+                Events.Receive<FishingEvent.OnBobberLandedWater>().Subscribe(_ => fsm.ChangeState(FishLifeState.Lured)).AddTo(this);
             }
         }
     }

@@ -10,7 +10,7 @@ namespace ClimbGames.ProjectF
             protected override FishPatternState State => FishPatternState.Rest;
             FishRestClip Data => Clip as FishRestClip;
 
-            public RestState(FishingPlayer player, FishPatternStateMachine fsm) : base(player, fsm)
+            public RestState(FishingContext context) : base(context)
             {
             }
 
@@ -29,7 +29,7 @@ namespace ClimbGames.ProjectF
                 float breakOut = Data != null ? Data.breakOutTension : 0.9f;
                 // 줄보다 센 물고기는 기준이 줄 강도를 넘어 탈출하지 못하므로 끊김 직전(0.95)까지로 제한
                 float breakForce = Actor.Rod.BreakForce;
-                float lineForce = Player.Model.currentTension * breakForce;
+                float lineForce = Tension.Current * breakForce;
                 float maxPull = Mathf.Max(0f, Spec.pullKg) * FishingPhysics.KgToNewton;
                 float threshold = Mathf.Min(breakOut * maxPull, breakForce * 0.95f);
                 return lineForce > threshold && Pattern.BreakOut();

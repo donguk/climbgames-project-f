@@ -52,7 +52,6 @@ namespace ClimbGames.ProjectF
         private Vector3[] drawBuffer = new Vector3[64];
 
         private FishingLineDrawer[] lineDrawers;
-        private FishingPlayer player;
         private Transform rodTip;
         private IRodTip rodTipSpring;
         private Transform hook;
@@ -86,9 +85,8 @@ namespace ClimbGames.ProjectF
             this.rodTipSpring = rodTipSpring;
         }
 
-        public void Initialize(FishingPlayer player, Transform rodTip, Transform hook, float length)
+        public void Initialize(Transform rodTip, Transform hook, float length)
         {
-            this.player = player;
             this.rodTip = rodTip;
             this.hook = hook;
             lineDrawers = GetComponentsInChildren<FishingLineDrawer>();
@@ -168,7 +166,6 @@ namespace ClimbGames.ProjectF
                 {
                     lineBody.Feed(bobberPoint.Segment, amount);
                     totalLength += amount;
-                    player.Model.SetLineLength(totalLength);
                 }
             }
 
@@ -190,7 +187,6 @@ namespace ClimbGames.ProjectF
                     totalLength = Mathf.MoveTowards(totalLength, wanted, (totalLength - wanted) / Mathf.Max(pitchingTransitionTimer, deltaTime) * deltaTime);
 
                 lengthSpeed = float.PositiveInfinity;
-                player.Model.SetLineLength(totalLength);
 
                 pitchingTransitionTimer -= deltaTime;
             }
@@ -229,7 +225,6 @@ namespace ClimbGames.ProjectF
             if (lineBody.ReleasedLength > 0f)
             {
                 totalLength += lineBody.ReleasedLength;
-                player.Model.SetLineLength(totalLength);
             }
 
             // 줄 점 위치 → FishingLinePoint (찌/바늘/물고기가 따라옴)
@@ -285,7 +280,6 @@ namespace ClimbGames.ProjectF
             if (stretch > 0f)
             {
                 totalLength += stretch;
-                player.Model.SetLineLength(totalLength);
             }
 
             lineBody.RemoveSegment(handlePoint.Segment);
@@ -424,9 +418,6 @@ namespace ClimbGames.ProjectF
         {
             totalLength = length;
             lengthSpeed = duration > 0f ? Mathf.Abs(length - lineBody.Length) / duration : float.PositiveInfinity;
-
-            // 데이터 설정
-            player.Model.SetLineLength(totalLength);
         }
 
         public float Release(float amount)
@@ -434,7 +425,6 @@ namespace ClimbGames.ProjectF
             if (amount > 0f)
                 totalLength += amount;
 
-            player.Model.SetLineLength(totalLength);
             return totalLength;
         }
 
@@ -444,7 +434,6 @@ namespace ClimbGames.ProjectF
             if (amount > 0f)
                 totalLength = Mathf.Max(GetMinLength(), totalLength - amount);
 
-            player.Model.SetLineLength(totalLength);
             return totalLength;
         }
 

@@ -52,6 +52,16 @@ namespace ClimbGames.ProjectF
         {
         }
 
+        // 대기 중 줄에 들려 찌가 물에서 빠짐 (입질 중이던 물고기는 떠남)
+        public struct OnBaitLifted : IFishingEvent
+        {
+        }
+
+        // 채비 회수 시작 (물고기는 어느 단계에서든 놓아줌)
+        public struct OnRigRetrieved : IFishingEvent
+        {
+        }
+
         public struct OnFishBite : IFishingEvent
         {
             public HookedFish hookedFish;

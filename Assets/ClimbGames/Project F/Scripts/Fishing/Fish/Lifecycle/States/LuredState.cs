@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using R3;
+using UnityEngine;
 
 namespace ClimbGames.ProjectF
 {
@@ -7,20 +8,23 @@ namespace ClimbGames.ProjectF
         // 입질: 입질 시퀀스를 한 번(Once) 재생하고, 끝나면 확률로 바늘을 완전히 물지(Hooked) 놓을지(Free) 정함
         public class LuredState : LifeStateBase
         {
-            public LuredState(FishingPlayer player, FishLifeStateMachine fsm) : base(player, fsm)
+            public LuredState(FishingContext context, FishController fish) : base(context, fish)
             {
             }
 
             protected override void OnEnter()
             {
-                FishModel fish = Player.Model.Fish;
+                FishModel fish = Fish.Model;
 
-                // 물고기 데이터와 클립은 ApproachState 에서 준비됨 (없으면 한 번 더 시도)
+                // 물고기 데이터와 클립 준비 (이미 준비된 물고기가 있으면 그대로 씀)
                 if (fish.Spec == null || Pattern.HasClips == false)
-                    Player.PrepareFish(0);
+                    Fish.Prepare(0);
 
                 bool playing = fish.Spec != null
-                    && Pattern.Play<FishBiteClip>(fish.Spec.biteClips, FishPatternEndMode.Once, Player, null, fish);
+                    && Pattern.Play<FishBiteClip>(fish.Spec.biteClips, FishPatternEndMode.Once, null, fish);
+
+                // 줄에 들려 찌가 물에서 빠지면 입질하던 물고기는 떠남
+                Events.Receive<FishingEvent.OnBaitLifted>().Subscribe(_ => fsm.ChangeState(FishLifeState.Free)).AddTo(this);
 
                 if (playing == false)
                 {
@@ -35,7 +39,7 @@ namespace ClimbGames.ProjectF
                 if (Pattern.IsFinished == false)
                     return;
 
-                FishSpec spec = Player.Model.Fish.Spec;
+                FishSpec spec = Fish.Model.Spec;
                 bool hooked = Random.value < spec.biteChance;
                 fsm.ChangeState(hooked ? FishLifeState.Hooked : FishLifeState.Free);
             }

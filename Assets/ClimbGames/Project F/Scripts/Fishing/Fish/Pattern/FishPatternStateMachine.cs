@@ -18,7 +18,7 @@ namespace ClimbGames.ProjectF
     // - 다음 클립 고르기와 전환은 FishPattern 이 함 (MoveNext / BreakOut), 이 머신은 실행만
     public partial class FishPatternStateMachine : FSM<FishPatternState>
     {
-        private FishingPlayer player;
+        private FishingContext context;
         private HookedFish fish;
         private FishModel model;
         private FishPattern owner;
@@ -30,18 +30,18 @@ namespace ClimbGames.ProjectF
         }
 
         // 처음 한 번: 상태 등록, 이벤트 구독
-        public void Setup(FishingPlayer player, FishPattern owner)
+        public void Setup(FishingContext context, FishPattern owner)
         {
-            this.player = player;
+            this.context = context;
             this.owner = owner;
 
             Initialize(
-                (FishPatternState.Run, new RunState(player, this)),
-                (FishPatternState.SideRun, new SideRunState(player, this)),
-                (FishPatternState.Dive, new DiveState(player, this)),
-                (FishPatternState.HeadShake, new HeadShakeState(player, this)),
-                (FishPatternState.Rest, new RestState(player, this)),
-                (FishPatternState.Bite, new BiteState(player, this)));
+                (FishPatternState.Run, new RunState(context)),
+                (FishPatternState.SideRun, new SideRunState(context)),
+                (FishPatternState.Dive, new DiveState(context)),
+                (FishPatternState.HeadShake, new HeadShakeState(context)),
+                (FishPatternState.Rest, new RestState(context)),
+                (FishPatternState.Bite, new BiteState(context)));
 
             onChange += OnPatternTypeChanged;
         }
@@ -58,7 +58,7 @@ namespace ClimbGames.ProjectF
         void OnPatternTypeChanged(FishPatternState state)
         {
             model.SetPatternType(state);
-            player.MessageBroker.Publish(new FishingEvent.OnFightPatternChanged() { state = state });
+            context.Events.Publish(new FishingEvent.OnFightPatternChanged() { state = state });
         }
     }
 }

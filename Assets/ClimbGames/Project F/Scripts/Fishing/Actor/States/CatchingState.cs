@@ -7,7 +7,7 @@ namespace ClimbGames.ProjectF
     {
         public class CatchingState : FishingStateBase
         {
-            public CatchingState(FishingPlayer player, FishingStateMachine fsm) : base(player, fsm)
+            public CatchingState(FishingContext context, FishController fish) : base(context, fish)
             {
             }
 
@@ -17,9 +17,9 @@ namespace ClimbGames.ProjectF
 
                 Actor.Character.Animator.OnNormalizedTimeReachedAsObservable(FishingAnimation.PullOut_Catch, 0.2f, Actor.Character.BodyLayer).Subscribe(_ =>
                 {
-                    Player.MessageBroker.Publish(new FishingEvent.OnPullOut()
+                    Events.Publish(new FishingEvent.OnPullOut()
                     {
-                        hookedFish = Fish,
+                        hookedFish = Fish.Body,
                         rod = Actor.Rod
                     });
                 }).AddTo(this);
@@ -27,7 +27,7 @@ namespace ClimbGames.ProjectF
                 // 애니메이션 완료
                 Actor.Character.Animator.OnStateExitAsObservable(FishingAnimation.PullOut_Catch, Actor.Character.BodyLayer).Subscribe(_ =>
                 {
-                    Player.MessageBroker.Publish(new FishingEvent.OnFishCatched());
+                    Events.Publish(new FishingEvent.OnFishCatched());
                 }).AddTo(this);
             }
         }

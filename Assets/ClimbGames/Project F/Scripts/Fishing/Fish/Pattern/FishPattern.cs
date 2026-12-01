@@ -20,13 +20,19 @@ namespace ClimbGames.ProjectF
         private int repeatCount;            // 같은 타입 연속 횟수 (Random 모드 연속 제한용)
         private bool finished;
         private FishModel model;            // Random 모드 가중치의 스태미나
-        private FishPatternStateMachine machine;
+        private readonly FishPatternStateMachine machine = new FishPatternStateMachine();  // 물고기마다 재사용 (Stop 후 다시 Play)
 
-        public FishPatternClip Current => machine?.Current?.Clip;
-        public FishPatternStateMachine.PatternStateBase CurrentState => machine?.Current;
-        public bool IsPlaying => machine?.CurrentState != null && finished == false;
+        public FishPatternStateMachine Machine => machine;  // 생애 주기 머신의 자식으로 연결 (FishingPlayer)
+        public FishPatternClip Current => machine.Current?.Clip;
+        public FishPatternStateMachine.PatternStateBase CurrentState => machine.Current;
+        public bool IsPlaying => machine.CurrentState != null && finished == false;
         public bool IsFinished => finished;         // Once 시퀀스를 끝까지 돌았음
         public bool HasClips => clips.Count > 0;
+
+        public FishPattern(FishingContext context)
+        {
+            machine.Setup(context, this);
+        }
 
         // spec 이 쓰는 클립(biteClips + fightClips)을 모두 불러옴. 하나도 없으면 false
         public bool Load(FishSpec spec)
@@ -71,7 +77,7 @@ namespace ClimbGames.ProjectF
 
         // 시퀀스를 다시 만들고 첫 클립부터 실행 (유효한 클립이 없으면 false)
         // T: 이 시퀀스에 들어갈 수 있는 클립 타입 (입질은 BiteClip, 파이팅은 FightClip). 다른 타입은 빼고 LogError
-        public bool Play<T>(IReadOnlyList<string> keys, FishPatternEndMode mode, FishingPlayer player, HookedFish fish, FishModel model)
+        public bool Play<T>(IReadOnlyList<string> keys, FishPatternEndMode mode, HookedFish fish, FishModel model)
             where T : FishPatternClip
         {
             Stop();
@@ -103,13 +109,6 @@ namespace ClimbGames.ProjectF
             if (sequence.Count == 0)
                 return false;
 
-            // 머신은 처음 한 번만 만들어 재사용 (같은 FishPattern 은 같은 player 가 씀)
-            if (machine == null)
-            {
-                machine = new FishPatternStateMachine();
-                machine.Setup(player, this);
-            }
-
             machine.Play(fish, model, sequence[0]);
             return true;
         }
@@ -117,13 +116,7 @@ namespace ClimbGames.ProjectF
         // 지금 클립을 Exit 하고 정지 (상태 목록은 유지)
         public void Stop()
         {
-            machine?.Stop();
-        }
-
-        // 화면을 숨길 때 (FishingPlayer.Hide): 실행만 멈춤. 다시 쓸 때는 생애 단계가 Play 로 새로 시작
-        public void Pause()
-        {
-            machine?.Pause();
+            machine.Stop();
         }
 
         // 시퀀스에 쓸 수 있는 T 타입 클립이 하나라도 로드되어 있는지 (물고기를 만들기 전에 확인)
@@ -175,7 +168,7 @@ namespace ClimbGames.ProjectF
         void Finish()
         {
             finished = true;
-            machine?.Stop();
+            machine.Stop();
         }
 
         // 다음 클립 위치. Loop: 다음 칸(끝이면 처음), Once: 끝이면 false, Random: 가중치와 같은 타입 연속 제한

@@ -15,7 +15,8 @@ namespace ClimbGames.ProjectF
         private InputAction touchPosition;
         private InputAction touchDelta;
         private InputAction moveAction;
-        private FishingPlayerModel playerModel;
+        private FishingPlayer player;
+        private PlayerModel playerModel;
 
         private bool isPressed;
         private float rawTilt;
@@ -26,7 +27,7 @@ namespace ClimbGames.ProjectF
 
         private bool IsPitchingMode => playerModel != null &&
                                         playerModel.CastingType.CurrentValue == CastingType.Pitching &&
-                                        playerModel.ActorState.CurrentValue == FishingState.Idle;
+                                        playerModel.FishingState.CurrentValue == FishingState.Idle;
         public Vector2 RotationDelta { get; private set; }
         public float ReelingInput { get; private set; }
         public float CastingIntensity { get; private set; }
@@ -43,7 +44,8 @@ namespace ClimbGames.ProjectF
                 moveAction = map.FindAction("Move");
             }
 
-            playerModel = FishingPlayerManager.Instance.LocalPlayer.Model;
+            player = FishingPlayerManager.Instance.LocalPlayer;
+            playerModel = player.Model;
             if (CameraController.Instance.TryGetCinemachineCamera("Fishing", out var camera))
             {
                 cameraPanTilt = camera.GetComponent<CinemachinePanTilt>();
@@ -77,8 +79,7 @@ namespace ClimbGames.ProjectF
                 {
                     RotationDelta = touchDelta.ReadValue<Vector2>();
 
-                    playerModel.characterPan += RotationDelta.x * sensitivity;
-                    playerModel.characterPan = Mathf.Repeat(playerModel.characterPan, 360f);
+                    playerModel.Input.SetPan(Mathf.Repeat(playerModel.Input.Pan + RotationDelta.x * sensitivity, 360f));
 
                     rawTilt -= RotationDelta.y * sensitivity;
                     rawTilt = Mathf.Clamp(rawTilt, tiltLimit.x, tiltLimit.y);
@@ -86,12 +87,12 @@ namespace ClimbGames.ProjectF
 
                 Vector2 targetTiltLimit = IsPitchingMode ? pitchingTiltLimit : tiltLimit;
                 currentTiltLimit = Vector2.Lerp(currentTiltLimit, targetTiltLimit, 5f * Time.deltaTime);
-                playerModel.characterTilt = Mathf.Clamp(rawTilt, currentTiltLimit.x, currentTiltLimit.y);
+                playerModel.Input.SetTilt(Mathf.Clamp(rawTilt, currentTiltLimit.x, currentTiltLimit.y));
 
                 if (cameraPanTilt != null)
                 {
                     // 캐릭터 제한을 넘어서는 초과 틸트량 산출
-                    float extraTilt = rawTilt - playerModel.characterTilt;
+                    float extraTilt = rawTilt - playerModel.Input.Tilt;
                     cameraPanTilt.TiltAxis.Value = cameraStartTilt + extraTilt;
                 }
 
@@ -107,8 +108,27 @@ namespace ClimbGames.ProjectF
                         movement = delta;
                 }
 
-                playerModel.SetMovement(movement.x, movement.y);
+                playerModel.Input.SetMovement(movement.x, movement.y);
             }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            UpdateDebugKeys();
+#endif
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // 테스트: C → 잡음 연출, L → 입질 (낚시 화면일 때만)
+        void UpdateDebugKeys()
+        {
+            if (Keyboard.current == null || WorldManager.Instance.CurrentMode.CurrentValue != WorldMode.Fishing)
+                return;
+
+            if (Keyboard.current.cKey.wasReleasedThisFrame)
+                player.DebugChangeState(FishingState.Catching);
+
+            if (Keyboard.current.lKey.wasReleasedThisFrame)
+                player.DebugChangeLifeState(FishLifeState.Lured);
+        }
+#endif
     }
 }

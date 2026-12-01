@@ -2,7 +2,6 @@
 using Cysharp.Threading.Tasks;
 using R3;
 using Unity.Cinemachine;
-using UnityEditor.AI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 

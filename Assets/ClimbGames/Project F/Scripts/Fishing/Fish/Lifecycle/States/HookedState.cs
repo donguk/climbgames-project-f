@@ -15,23 +15,19 @@ namespace ClimbGames.ProjectF
 
             private HookedFish hookedFish;
 
-            public HookedState(FishingPlayer player, FishLifeStateMachine fsm) : base(player, fsm)
+            public HookedState(FishingContext context, FishController fish) : base(context, fish)
             {
             }
 
             protected override void OnEnter()
             {
-                // 데이터 초기화
+                // 데이터 초기화 (텐션은 OnFishBite 를 받은 낚시 동작 FightingState 가 초기화)
                 hookedFish = null;
-                FishingPlayerModel model = Player.Model;
-                model.tensionOverTime = 0f;
-                model.slackOverTime = 0f;
-                model.isDragging = false;
 
-                // 물고기 데이터와 클립은 ApproachState 에서 준비됨 (없으면 한 번 더 시도)
-                FishModel fish = model.Fish;
+                // 물고기 데이터와 클립 준비 (입질에서 준비된 물고기가 있으면 그대로 씀)
+                FishModel fish = Fish.Model;
                 if (fish.Spec == null || Pattern.HasClips == false)
-                    Player.PrepareFish(0);
+                    Fish.Prepare(0);
 
                 // 물고기를 만들기 전에 파이팅 클립이 있는지 확인 (입질 클립만 있으면 시작하지 않음)
                 FishSpec spec = fish.Spec;
@@ -44,15 +40,15 @@ namespace ClimbGames.ProjectF
                 }
 
                 // 물고기 생성: 플레이어 반대쪽을 보게
-                hookedFish = Player.CreateHookedFish(Actor.Hook);
+                hookedFish = Fish.Spawn(Actor.Hook.transform.position);
                 Vector3 away = hookedFish.transform.position - Actor.transform.position;
                 away.y = 0f;
                 if (away.sqrMagnitude > 0.0001f)
                     hookedFish.transform.rotation = Quaternion.LookRotation(away.normalized, Vector3.up);
 
-                hookedFish.SetWater(Player.Spot, spec.Depth, spec.verticalSpeed);
+                hookedFish.SetWater(Spot, spec.Depth, spec.verticalSpeed);
 
-                Player.MessageBroker.Publish(new FishingEvent.OnFishBite()
+                Events.Publish(new FishingEvent.OnFishBite()
                 {
                     hookedFish = hookedFish
                 });
@@ -65,9 +61,9 @@ namespace ClimbGames.ProjectF
                     mode = FishPatternEndMode.Loop;
                 }
 
-                if (Pattern.Play<FishFightClip>(spec.fightClips, mode, Player, hookedFish, fish) == false)
+                if (Pattern.Play<FishFightClip>(spec.fightClips, mode, hookedFish, fish) == false)
                 {
-                    // 만든 물고기는 Idle 의 DeleteHookedFish 가 정리
+                    // 만든 물고기는 Free 의 Despawn 이 정리
                     Debug.LogError("[FightState] 파이팅 시퀀스가 비어 Idle 로 돌아갑니다.");
                     fsm.ChangeState(FishLifeState.Free);
                 }
@@ -91,8 +87,8 @@ namespace ClimbGames.ProjectF
 
             protected override void OnFixedUpdate()
             {
-                FishingPlayerModel model = Player.Model;
-                FishModel fish = model.Fish;
+                LineTensionModel tension = Tension;
+                FishModel fish = Fish.Model;
                 FishSpec spec = fish.Spec;
 
                 // 스태미나 (0~1): 패턴에 맞게 대응하면 빠르게, 아니면 missDrainRatio 만큼만 소모 (휴식 중 감지 않으면 회복)
@@ -111,14 +107,14 @@ namespace ClimbGames.ProjectF
                     {
                         float cost = clip != null ? clip.staminaCost : 1f;
                         float accuracy = countered ? 1f : Mathf.Clamp01(spec.missDrainRatio);
-                        float pressure = EvaluatePressure(model.lineForce, fish.PullNewton);
+                        float pressure = EvaluatePressure(tension.LineForce, fish.PullNewton);
                         fish.DecreaseStamina(cost * accuracy * pressure / Mathf.Max(1f, spec.fightTime) * Time.fixedDeltaTime);
                     }
                 }
 
                 // 줄 끊김 / 바늘 빠짐
                 FishingRod rod = Actor.Rod;
-                if (model.tensionOverTime > rod.BreakTime || model.slackOverTime > rod.SlackTime)
+                if (tension.OverTime > rod.BreakTime || tension.SlackTime > rod.SlackTime)
                 {
                     fsm.ChangeState(FishLifeState.Escaped);
                     return;

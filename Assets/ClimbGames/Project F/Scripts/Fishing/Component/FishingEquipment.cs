@@ -18,14 +18,20 @@ namespace ClimbGames.ProjectF
             disposables.Clear();
             messageBroker = FishingEvent.GetBroker(id);
 
-            messageBroker.Receive<FishingEvent.OnCastingTypeChanged>().Subscribe(_ => OnCastingTypeChanged(_)).AddTo(this);
-            messageBroker.Receive<FishingEvent.OnCastingThrow>().Subscribe(_ => OnCastingThrow(_)).AddTo(this);
-            messageBroker.Receive<FishingEvent.OnBobberEnterWater>().Subscribe(_ => OnBobberEnterWater(_)).AddTo(this);
-            messageBroker.Receive<FishingEvent.OnHookGrounded>().Subscribe(_ => OnHookGrounded(_)).AddTo(this);
-            messageBroker.Receive<FishingEvent.OnFishBite>().Subscribe(_ => OnFishBite(_)).AddTo(this);
-            messageBroker.Receive<FishingEvent.OnFishFlee>().Subscribe(_ => OnFishFlee(_)).AddTo(this);
-            messageBroker.Receive<FishingEvent.OnFishSubmit>().Subscribe(_ => OnFishSubmit(_)).AddTo(this);
-            messageBroker.Receive<FishingEvent.OnPullOut>().Subscribe(_ => OnPullOut(_)).AddTo(this);
+            // 낚시 포인트에 다시 들어올 때마다 Initialize 가 불리므로 Clear 로 해제되는 disposables 에 담음
+            messageBroker.Receive<FishingEvent.OnCastingTypeChanged>().Subscribe(_ => OnCastingTypeChanged(_)).AddTo(disposables);
+            messageBroker.Receive<FishingEvent.OnCastingThrow>().Subscribe(_ => OnCastingThrow(_)).AddTo(disposables);
+            messageBroker.Receive<FishingEvent.OnBobberEnterWater>().Subscribe(_ => OnBobberEnterWater(_)).AddTo(disposables);
+            messageBroker.Receive<FishingEvent.OnHookGrounded>().Subscribe(_ => OnHookGrounded(_)).AddTo(disposables);
+            messageBroker.Receive<FishingEvent.OnFishBite>().Subscribe(_ => OnFishBite(_)).AddTo(disposables);
+            messageBroker.Receive<FishingEvent.OnFishFlee>().Subscribe(_ => OnFishFlee(_)).AddTo(disposables);
+            messageBroker.Receive<FishingEvent.OnFishSubmit>().Subscribe(_ => OnFishSubmit(_)).AddTo(disposables);
+            messageBroker.Receive<FishingEvent.OnPullOut>().Subscribe(_ => OnPullOut(_)).AddTo(disposables);
+        }
+
+        protected virtual void OnDestroy()
+        {
+            disposables.Dispose();
         }
 
         protected virtual void OnCastingTypeChanged(FishingEvent.OnCastingTypeChanged param)

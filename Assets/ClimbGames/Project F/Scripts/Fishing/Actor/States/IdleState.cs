@@ -9,23 +9,23 @@ namespace ClimbGames.ProjectF
     {
         public class IdleState : FishingStateBase
         {
-            public IdleState(FishingPlayer player, FishingStateMachine fsm) : base(player, fsm)
+            public IdleState(FishingContext context, FishController fish) : base(context, fish)
             {
             }
 
             protected override void OnEnter()
             {
-                FishingPlayerModel model = Player.Model;
+                PlayerModel model = Model;
                 model.CastingType.Subscribe(_ => ChangeCastingMotion(_)).AddTo(this);
 
                 Actor.Character.SetTrigger(FishingAnimation.Idle);
-                Player.MessageBroker.Receive<FishingEvent.OnCastingStarted>().Subscribe(_ => fsm.ChangeState(FishingState.Casting)).AddTo(this);
+                Events.Receive<FishingEvent.OnCastingStarted>().Subscribe(_ => fsm.ChangeState(FishingState.Casting)).AddTo(this);
             }
 
             void ChangeCastingMotion(CastingType type)
             {
                 Actor.Character.SetParameter(FishingAnimation.CastingType, (int)type);
-                Player.MessageBroker.Publish(new FishingEvent.OnCastingTypeChanged() { type = type, leftHandle = Actor.Character.LeftHandle });
+                Events.Publish(new FishingEvent.OnCastingTypeChanged() { type = type, leftHandle = Actor.Character.LeftHandle });
             }
 
 
@@ -33,7 +33,7 @@ namespace ClimbGames.ProjectF
             {
                 base.OnFixedUpdate();
 
-                float reelingValue = Player.Model.reelingValue;
+                float reelingValue = Input.Reel;
                 if (reelingValue > 0f)
                 {
                     if (Keyboard.current != null && Keyboard.current.ctrlKey.isPressed)

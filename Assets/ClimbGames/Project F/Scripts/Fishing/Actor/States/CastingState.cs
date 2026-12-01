@@ -9,7 +9,7 @@ namespace ClimbGames.ProjectF
     {
         public class CastingState : FishingStateBase
         {
-            public CastingState(FishingPlayer player, FishingStateMachine fsm) : base(player, fsm)
+            public CastingState(FishingContext context, FishController fish) : base(context, fish)
             {
             }
 
@@ -23,27 +23,27 @@ namespace ClimbGames.ProjectF
                 }).AddTo(this);
 
                 // (찌 없는 경우) 바늘이 땅에 닿았을 경우
-                Player.MessageBroker.Receive<FishingEvent.OnHookGrounded>().Subscribe(_ => fsm.ChangeState(FishingState.Waiting)).AddTo(this);
+                Events.Receive<FishingEvent.OnHookGrounded>().Subscribe(_ => fsm.ChangeState(FishingState.Waiting)).AddTo(this);
 
                 // 찌가 물에 닿을 경우
-                Player.MessageBroker.Receive<FishingEvent.OnBobberEnterWater>().Subscribe(_ => fsm.ChangeState(FishingState.Waiting)).AddTo(this);
+                Events.Receive<FishingEvent.OnBobberEnterWater>().Subscribe(_ => fsm.ChangeState(FishingState.Waiting)).AddTo(this);
             }
 
             public void Throw()
             {
-                var character = Player.Actor.Character;
+                var character = Actor.Character;
 
                 // 케스팅 범위 정보
-                var segmentInfo = Player.Spot.GetCastingArea(character.transform);
+                var segmentInfo = Spot.GetCastingArea(character.transform);
                 if (segmentInfo.IsValid)
                 {
-                    float angle = Player.Model.CastingType.CurrentValue == CastingType.Pitching ? 20f : 40f;
-                    float intensity = Player.Model.CastingType.CurrentValue == CastingType.Pitching ? 0.2f : Player.Model.castingIntensity;
+                    float angle = Model.CastingType.CurrentValue == CastingType.Pitching ? 20f : 40f;
+                    float intensity = Model.CastingType.CurrentValue == CastingType.Pitching ? 0.2f : Input.CastingIntensity;
 
                     Vector3 targetPos = Vector3.Lerp(segmentInfo.startPos, segmentInfo.endPos, intensity);
                     if (TryGetThrowVelocity(Actor.Hook.transform, targetPos, angle, out var velocity))
                     {
-                        Player.MessageBroker.Publish(new FishingEvent.OnCastingThrow() { velocity = velocity });
+                        Events.Publish(new FishingEvent.OnCastingThrow() { velocity = velocity });
                     }
                     else
                     {

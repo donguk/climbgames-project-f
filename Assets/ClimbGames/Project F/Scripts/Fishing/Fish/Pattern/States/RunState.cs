@@ -13,7 +13,7 @@ namespace ClimbGames.ProjectF
             protected override FishPatternState State => FishPatternState.Run;
             FishRunClip Data => Clip as FishRunClip;
 
-            public RunState(FishingPlayer player, FishPatternStateMachine fsm) : base(player, fsm)
+            public RunState(FishingContext context) : base(context)
             {
             }
 

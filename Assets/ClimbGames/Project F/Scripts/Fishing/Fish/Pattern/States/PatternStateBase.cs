@@ -18,10 +18,13 @@ namespace ClimbGames.ProjectF
         // 모든 클립 공통: 클립, 재생 타이머
         public abstract class PatternStateBase : StateBase<ClipParam>
         {
+            private readonly FishingContext context;
             private NormalizedTimer timer = new NormalizedTimer();
 
-            protected FishingPlayer Player { get; private set; }
-            protected FishingActor Actor => Player.Actor;
+            protected FishingInput Input => context.Model.Input;
+            protected LineTensionModel Tension => context.Model.Tension;
+            protected FishingActor Actor => context.Actor;
+            protected FishingSpot Spot => context.Spot;
             protected FishPatternStateMachine Machine => fsm as FishPatternStateMachine;
             protected FishPattern Pattern => Machine.owner;
             protected FishModel Model => Machine.model;
@@ -31,9 +34,9 @@ namespace ClimbGames.ProjectF
 
             protected abstract FishPatternState State { get; }
 
-            public PatternStateBase(FishingPlayer player, FishPatternStateMachine fsm) : base(fsm)
+            public PatternStateBase(FishingContext context) : base()
             {
-                Player = player;
+                this.context = context;
             }
 
             // 클립 시작: 다른 타입에서 들어올 때도, 같은 타입을 다시 시작할 때도 여기로

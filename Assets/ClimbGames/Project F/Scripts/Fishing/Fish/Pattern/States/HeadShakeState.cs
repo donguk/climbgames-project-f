@@ -14,7 +14,7 @@ namespace ClimbGames.ProjectF
 
             protected override FishPatternState State => FishPatternState.HeadShake;
 
-            public HeadShakeState(FishingPlayer player, FishPatternStateMachine fsm) : base(player, fsm)
+            public HeadShakeState(FishingContext context) : base(context)
             {
             }
 

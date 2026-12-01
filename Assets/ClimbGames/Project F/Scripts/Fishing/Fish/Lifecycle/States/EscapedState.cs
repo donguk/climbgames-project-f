@@ -6,17 +6,17 @@ namespace ClimbGames.ProjectF
     {
         public class EscapedState : LifeStateBase
         {
-            public EscapedState(FishingPlayer player, FishLifeStateMachine fsm) : base(player, fsm)
+            public EscapedState(FishingContext context, FishController fish) : base(context, fish)
             {
             }
 
             protected override void OnEnter()
             {
                 // 이벤트를 먼저 발생하여, hook/bobber나 bobber 를 원상태로 복원
-                Player.MessageBroker.Publish(new FishingEvent.OnFishFlee());
+                Events.Publish(new FishingEvent.OnFishFlee());
 
                 // 삭제
-                Player.DeleteHookedFish();
+                Fish.Despawn();
             }
 
             protected override void OnUpdate()

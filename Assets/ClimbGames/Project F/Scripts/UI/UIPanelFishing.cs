@@ -46,7 +46,7 @@ namespace ClimbGames.ProjectF
         {
             localPlayer = FishingPlayerManager.Instance.LocalPlayer;
 
-            localPlayer.Model.ActorState.Subscribe(_ => OnChangeFishingState(_)).AddTo(this);
+            localPlayer.Model.FishingState.Subscribe(_ => OnChangeFishingState(_)).AddTo(this);
             btn_casting.OnClickAsObservable().Subscribe(_ => OnClickCasting()).AddTo(this);
 
             SetCastingType(localPlayer.Model.CastingType.CurrentValue);
@@ -57,8 +57,8 @@ namespace ClimbGames.ProjectF
                 SetCastingType(type);
             }).AddTo(this);
 
-            btn_reeling.OnPointerDownAsObservable().Subscribe(_ => localPlayer.Model.SetReelingInput(true)).AddTo(this);
-            btn_reeling.OnPointerUpAsObservable().Subscribe(_ => localPlayer.Model.SetReelingInput(false)).AddTo(this);
+            btn_reeling.OnPointerDownAsObservable().Subscribe(_ => localPlayer.Model.Input.SetReeling(true)).AddTo(this);
+            btn_reeling.OnPointerUpAsObservable().Subscribe(_ => localPlayer.Model.Input.SetReeling(false)).AddTo(this);
 
             localPlayer.MessageBroker.Receive<FishingEvent.OnFishCatched>().Subscribe(_ => btn_get.gameObject.SetActive(true)).AddTo(this);
             btn_get.OnClickAsObservable().Subscribe(_ => localPlayer.TakeHookedFish()).AddTo(this);
@@ -80,20 +80,20 @@ namespace ClimbGames.ProjectF
                             loadingDirection = 1;
 
                         sld_casting_gauge.value = loadingValue;
-                        localPlayer.Model.SetCastingIntensity(loadingValue);
+                        localPlayer.Model.Input.SetCastingIntensity(loadingValue);
                         break;
                     }
             }
 
-            if (localPlayer.Model.ActorState.CurrentValue == FishingState.Fighting)
+            if (localPlayer.Model.FishingState.CurrentValue == FishingState.Fighting)
             {
-                FishingPlayerModel model = localPlayer.Model;
+                LineTensionModel tension = localPlayer.Model.Tension;
 
-                sld_tension_gauge.value = model.currentTension;
-                txt_tension_value.text = $"{model.currentTension:0.##}";
+                sld_tension_gauge.value = tension.Current;
+                txt_tension_value.text = $"{tension.Current:0.##}";
             }
 
-            localPlayer.Model.SetMovement(ui_joystick.Horizontal, ui_joystick.Vertical);
+            localPlayer.Model.Input.SetMovement(ui_joystick.Horizontal, ui_joystick.Vertical);
         }
 
         void SetCastingState(CastingState state)

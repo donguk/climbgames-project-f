@@ -11,7 +11,7 @@ namespace ClimbGames.ProjectF
 
             protected override FishPatternState State => FishPatternState.Dive;
 
-            public DiveState(FishingPlayer player, FishPatternStateMachine fsm) : base(player, fsm)
+            public DiveState(FishingContext context) : base(context)
             {
             }
 

@@ -7,21 +7,21 @@ namespace ClimbGames.ProjectF
     {
         public class WaitingState : FishingStateBase
         {
-            public WaitingState(FishingPlayer player, FishingStateMachine fsm) : base(player, fsm)
+            public WaitingState(FishingContext context, FishController fish) : base(context, fish)
             {
             }
 
             protected override void OnEnter()
             {
                 // 물고기가 물었을때
-                Player.MessageBroker.Receive<FishingEvent.OnFishBite>().Subscribe(_ => fsm.ChangeState(FishingState.Fighting)).AddTo(this);
+                Events.Receive<FishingEvent.OnFishBite>().Subscribe(_ => fsm.ChangeState(FishingState.Fighting)).AddTo(this);
             }
 
             protected override void OnFixedUpdate()
             {
                 base.OnFixedUpdate();
 
-                float reelingValue = Player.Model.reelingValue;
+                float reelingValue = Input.Reel;
                 if (reelingValue > 0f)
                 {
                     // 릴 감기
@@ -33,7 +33,7 @@ namespace ClimbGames.ProjectF
                 if (Actor.Bobber.ShouldBreakOut)
                 {
                     Actor.Bobber.BreakOut();
-                    Player.FishLifeFsm.ChangeState(FishLifeState.Free);
+                    Events.Publish(new FishingEvent.OnBaitLifted());
                 }
 
                 // 인풋이 없는 경우 약간씩 풀림

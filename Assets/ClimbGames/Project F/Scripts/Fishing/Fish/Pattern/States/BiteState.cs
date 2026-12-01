@@ -16,7 +16,7 @@ namespace ClimbGames.ProjectF
             protected override FishPatternState State => FishPatternState.Bite;
             FishBiteClip Data => Clip as FishBiteClip;
 
-            public BiteState(FishingPlayer player, FishPatternStateMachine fsm) : base(player, fsm)
+            public BiteState(FishingContext context) : base(context)
             {
             }
 

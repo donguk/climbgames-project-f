@@ -19,15 +19,15 @@ namespace ClimbGames.ProjectF
         {
         }
 
-        public virtual void InitializeAndStart(FishingPlayer player)
+        public virtual void InitializeAndStart(FishingContext context, FishController fish)
         {
             Initialize(
-                (FishingState.Idle, new IdleState(player, this)),
-                (FishingState.Casting, new CastingState(player, this)),
-                (FishingState.Waiting, new WaitingState(player, this)),
-                (FishingState.Fighting, new FightingState(player, this)),
-                (FishingState.Catching, new CatchingState(player, this)),
-                (FishingState.Retrieving, new RetrievingState(player, this)));
+                (FishingState.Idle, new IdleState(context, fish)),
+                (FishingState.Casting, new CastingState(context, fish)),
+                (FishingState.Waiting, new WaitingState(context, fish)),
+                (FishingState.Fighting, new FightingState(context, fish)),
+                (FishingState.Catching, new CatchingState(context, fish)),
+                (FishingState.Retrieving, new RetrievingState(context, fish)));
 
             Start(FishingState.Idle);
         }

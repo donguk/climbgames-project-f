@@ -1,5 +1,4 @@
 ﻿using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace ClimbGames.ProjectF
 {
@@ -7,37 +6,36 @@ namespace ClimbGames.ProjectF
     {
         public abstract class FishingStateBase : StateBase
         {
-            protected FishingPlayer Player { get; private set; }
-            protected FishingActor Actor => Player.Actor;
-            protected HookedFish Fish => Player.Fish;
+            private readonly FishingContext context;
+            private readonly FishController fish;
 
-            protected FishingStateBase(FishingPlayer player, FishingStateMachine fsm) : base(fsm)
+            protected PlayerModel Model => context.Model;
+            protected FishingInput Input => context.Model.Input;
+            protected LineTensionModel Tension => context.Model.Tension;
+            protected MessageBroker Events => context.Events;
+            protected FishingActor Actor => context.Actor;
+            protected FishingSpot Spot => context.Spot;
+            protected FishController Fish => fish;
+
+            protected FishingStateBase(FishingContext context, FishController fish) : base()
             {
-                Player = player;
-            }
-
-            protected override void OnUpdate()
-            {
-                // 테스트
-                {
-                    if (Keyboard.current.cKey.wasReleasedThisFrame)
-                        fsm.ChangeState(FishingState.Catching);
-
-                    if (Keyboard.current.lKey.wasReleasedThisFrame)
-                        Player.FishLifeFsm.ChangeState(FishLifeState.Lured);
-                }
+                this.context = context;
+                this.fish = fish;
             }
 
             protected override void OnFixedUpdate()
             {
                 // 회전
-                Actor.Character.UpdateRotation(Player.Model.characterPan, Player.Model.characterTilt);
+                Actor.Character.UpdateRotation(Input.Pan, Input.Tilt);
 
                 // 이동
-                Actor.Character.UpdatePosition(Player.Model.characterMovement, Time.fixedDeltaTime);
+                Actor.Character.UpdatePosition(Input.Movement, Time.fixedDeltaTime);
 
                 // 라인 업데이트 (로드 팁 휨도 같이 풂)
                 Actor.Line.UpdateLine(Time.fixedDeltaTime);
+
+                // 줄 길이 기록 (값이 바뀔 때만 구독자에게 알림, 상태가 이 뒤에 감고 푼 양은 다음 스텝에 반영)
+                Model.SetLineLength(Actor.Line.TotalLength);
             }
         }
     }

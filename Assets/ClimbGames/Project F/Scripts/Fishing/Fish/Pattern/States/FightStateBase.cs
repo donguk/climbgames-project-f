@@ -14,7 +14,7 @@ namespace ClimbGames.ProjectF
             protected HookedFish Fish => Machine.fish;
             protected FishFightClip Fight => Clip as FishFightClip;
             protected float DepthRatio { get; private set; }
-            protected bool IsReeling => Player.Model.reelingValue > 0f;
+            protected bool IsReeling => Input.IsReeling;
 
             // 플레이어(캐릭터) → 물고기 수평 방향
             protected Vector3 AwayDirection
@@ -37,7 +37,7 @@ namespace ClimbGames.ProjectF
                 }
             }
 
-            public FightStateBase(FishingPlayer player, FishPatternStateMachine fsm) : base(player, fsm)
+            public FightStateBase(FishingContext context) : base(context)
             {
             }
 
@@ -76,7 +76,7 @@ namespace ClimbGames.ProjectF
 
                 float lookAhead = Mathf.Max(0.5f, speed * 0.5f);
                 Vector3 away = AwayDirection;
-                Vector3 heading = Player.Spot.SteerInWater(Fish.transform.position, GetDesiredHeading(), lookAhead, away, depth);
+                Vector3 heading = Spot.SteerInWater(Fish.transform.position, GetDesiredHeading(), lookAhead, away, depth);
 
                 // 장력이 pullNewton 이 되도록: 바깥으로 멀어지는 속도 = 줄 힘(N) · gain
                 // (옆으로 달릴 때도 버티도록 바깥 성분은 최소 MinOutward 로 봄)
@@ -110,7 +110,7 @@ namespace ClimbGames.ProjectF
                     Vector3 direction = Quaternion.AngleAxis(Mathf.Lerp(-angle, angle, t), Vector3.up) * baseDirection;
 
                     // 약간의 랜덤으로 매번 같은 방향이 되지 않게
-                    float score = Player.Spot.GetFreeDistance(position, direction, lookDistance, depth) + Random.Range(0f, 0.5f);
+                    float score = Spot.GetFreeDistance(position, direction, lookDistance, depth) + Random.Range(0f, 0.5f);
                     if (score > bestScore)
                     {
                         best = direction;

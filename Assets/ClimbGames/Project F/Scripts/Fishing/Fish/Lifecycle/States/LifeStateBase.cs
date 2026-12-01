@@ -4,13 +4,21 @@
     {
         public class LifeStateBase : StateBase
         {
-            protected FishingPlayer Player { get; private set; }
-            protected FishingActor Actor => Player.Actor;
-            protected FishPattern Pattern => ((FishLifeStateMachine)fsm).Pattern;
+            private readonly FishingContext context;
+            private readonly FishController fish;
 
-            public LifeStateBase(FishingPlayer player, FishLifeStateMachine fsm) : base(fsm)
+            protected PlayerModel Model => context.Model;
+            protected LineTensionModel Tension => context.Model.Tension;
+            protected MessageBroker Events => context.Events;
+            protected FishingActor Actor => context.Actor;
+            protected FishingSpot Spot => context.Spot;
+            protected FishController Fish => fish;
+            protected FishPattern Pattern => fish.Pattern;
+
+            public LifeStateBase(FishingContext context, FishController fish) : base()
             {
-                Player = player;
+                this.context = context;
+                this.fish = fish;
             }
         }
     }

@@ -8,7 +8,7 @@ namespace ClimbGames.ProjectF
     {
         public class RetrievingState : FishingStateBase
         {
-            public RetrievingState(FishingPlayer player, FishingStateMachine fsm) : base(player, fsm)
+            public RetrievingState(FishingContext context, FishController fish) : base(context, fish)
             {
             }
 
@@ -18,7 +18,7 @@ namespace ClimbGames.ProjectF
 
                 Actor.Character.Animator.OnNormalizedTimeReachedAsObservable(FishingAnimation.PullOut, 0.2f, Actor.Character.BodyLayer).Subscribe(_ =>
                 {
-                    Player.MessageBroker.Publish(new FishingEvent.OnPullOut() { rod = Actor.Rod });
+                    Events.Publish(new FishingEvent.OnPullOut() { rod = Actor.Rod });
                 }).AddTo(this);
 
                 Actor.Character.Animator.OnNormalizedTimeReachedAsObservable(FishingAnimation.PullOut, 0.9f, Actor.Character.BodyLayer).Subscribe(_ =>
@@ -26,8 +26,8 @@ namespace ClimbGames.ProjectF
                     fsm.ChangeState(FishingState.Idle);
                 }).AddTo(this);
 
-                // 물고기 상태 idle
-                Player.FishLifeFsm.ChangeState(FishLifeState.Free);
+                // 물고기 놓아줌 (생애 주기 머신이 Free 로)
+                Events.Publish(new FishingEvent.OnRigRetrieved());
             }
         }
     }

@@ -7,13 +7,13 @@ namespace ClimbGames.ProjectF
     {
         public class LandedState : LifeStateBase
         {
-            public LandedState(FishingPlayer player, FishLifeStateMachine fsm) : base(player, fsm)
+            public LandedState(FishingContext context, FishController fish) : base(context, fish)
             {
             }
 
             protected override void OnEnter()
             {
-                Player.MessageBroker.Publish(new FishingEvent.OnFishSubmit() { hookedFish = Player.Fish });
+                Events.Publish(new FishingEvent.OnFishSubmit() { hookedFish = Fish.Body });
             }
         }
     }

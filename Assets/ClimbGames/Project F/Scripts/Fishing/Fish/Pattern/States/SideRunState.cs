@@ -14,7 +14,7 @@ namespace ClimbGames.ProjectF
             protected override FishPatternState State => FishPatternState.SideRun;
             FishSideRunClip Data => Clip as FishSideRunClip;
 
-            public SideRunState(FishingPlayer player, FishPatternStateMachine fsm) : base(player, fsm)
+            public SideRunState(FishingContext context) : base(context)
             {
             }
 
@@ -29,8 +29,8 @@ namespace ClimbGames.ProjectF
                 FishDepthSetting depth = Spec.Depth;
                 float lookDistance = Data != null ? Data.lookDistance : 6f;
 
-                float rightDistance = Player.Spot.GetFreeDistance(position, right, lookDistance, depth);
-                float leftDistance = Player.Spot.GetFreeDistance(position, -right, lookDistance, depth);
+                float rightDistance = Spot.GetFreeDistance(position, right, lookDistance, depth);
+                float leftDistance = Spot.GetFreeDistance(position, -right, lookDistance, depth);
                 side = rightDistance + Random.Range(-0.5f, 0.5f) >= leftDistance ? 1f : -1f;
                 rodStartForward = RodForward;
             }
