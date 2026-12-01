@@ -5,14 +5,14 @@ namespace ClimbGames.ProjectF
     public partial class FishPatternStateMachine
     {
         // 측면 질주: 줄(플레이어 → 물고기) 방향에 수직으로, 플레이어를 중심으로 호를 그림
-        public class SideRunState : FightPatternStateBase
+        public class SideRunState : FightStateBase
         {
             private const float AwayBlend = 0.2f;   // 살짝 바깥으로 벌어지며 달림
             private float side;                     // +1: 오른쪽, -1: 왼쪽 (위에서 볼 때)
             private Vector3 rodStartForward;        // 패턴 시작 때 로드 방향 (가만히 있으면 대응으로 치지 않음)
 
             protected override FishPatternState State => FishPatternState.SideRun;
-            SideRunClip Data => Clip as SideRunClip;
+            FishSideRunClip Data => Clip as FishSideRunClip;
 
             public SideRunState(FishingPlayer player, FishPatternStateMachine fsm) : base(player, fsm)
             {

@@ -5,11 +5,11 @@ using R3;
 
 namespace ClimbGames.ProjectF
 {
-    public partial class FishingActorMachine
+    public partial class FishingStateMachine
     {
-        public class CastingState : ActorStateBase
+        public class CastingState : FishingStateBase
         {
-            public CastingState(FishingPlayer player, FishingActorMachine fsm) : base(player, fsm)
+            public CastingState(FishingPlayer player, FishingStateMachine fsm) : base(player, fsm)
             {
             }
 
@@ -23,10 +23,10 @@ namespace ClimbGames.ProjectF
                 }).AddTo(this);
 
                 // (찌 없는 경우) 바늘이 땅에 닿았을 경우
-                Player.MessageBroker.Receive<FishingEvent.OnHookGrounded>().Subscribe(_ => fsm.ChangeState(FishingActorState.Waiting)).AddTo(this);
+                Player.MessageBroker.Receive<FishingEvent.OnHookGrounded>().Subscribe(_ => fsm.ChangeState(FishingState.Waiting)).AddTo(this);
 
                 // 찌가 물에 닿을 경우
-                Player.MessageBroker.Receive<FishingEvent.OnBobberEnterWater>().Subscribe(_ => fsm.ChangeState(FishingActorState.Waiting)).AddTo(this);
+                Player.MessageBroker.Receive<FishingEvent.OnBobberEnterWater>().Subscribe(_ => fsm.ChangeState(FishingState.Waiting)).AddTo(this);
             }
 
             public void Throw()
@@ -48,14 +48,14 @@ namespace ClimbGames.ProjectF
                     else
                     {
                         // 주어진 각도로 정해진 위치에 도달 하지 못하는 경우
-                        fsm.ChangeState(FishingActorState.Idle);
+                        fsm.ChangeState(FishingState.Idle);
                     }
 
                 }
                 else
                 {
                     // 범위 밖에서 케스팅시 
-                    fsm.ChangeState(FishingActorState.Idle);
+                    fsm.ChangeState(FishingState.Idle);
                 }
             }
 

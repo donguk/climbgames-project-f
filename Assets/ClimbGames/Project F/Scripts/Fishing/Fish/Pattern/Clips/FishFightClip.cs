@@ -4,7 +4,7 @@ namespace ClimbGames.ProjectF
 {
     // 파이팅 클립 (타입별 하위 클래스). 여러 물고기가 같은 asset 을 같이 쓰고, 물고기별 차이는 FishSpec 의 배율(speedScale, pullScale)로 줌
     // 이름: 기본은 타입 이름 그대로(Run), 변형은 이름을 덧붙임(Run_Long)
-    public abstract class FightClip : FishPatternClip
+    public abstract class FishFightClip : FishPatternClip
     {
         [Tooltip("헤엄 속도 (m/s, 물고기 speedScale 을 곱함)")]
         [Min(0f)] public float speed = 1f;

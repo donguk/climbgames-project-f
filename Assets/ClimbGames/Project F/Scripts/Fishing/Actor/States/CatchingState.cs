@@ -3,11 +3,11 @@ using R3;
 
 namespace ClimbGames.ProjectF
 {
-    public partial class FishingActorMachine
+    public partial class FishingStateMachine
     {
-        public class CatchingState : ActorStateBase
+        public class CatchingState : FishingStateBase
         {
-            public CatchingState(FishingPlayer player, FishingActorMachine fsm) : base(player, fsm)
+            public CatchingState(FishingPlayer player, FishingStateMachine fsm) : base(player, fsm)
             {
             }
 

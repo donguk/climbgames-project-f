@@ -2,12 +2,12 @@
 
 namespace ClimbGames.ProjectF
 {
-    public partial class FishLifecycleStateMachine
+    public partial class FishLifeStateMachine
     {
-        // 입질: 입질 시퀀스를 한 번(Once) 재생하고, 끝나면 확률로 바늘을 완전히 물지(Fight) 놓을지(Idle) 정함
-        public class BiteState : LifecycleStageBase
+        // 입질: 입질 시퀀스를 한 번(Once) 재생하고, 끝나면 확률로 바늘을 완전히 물지(Hooked) 놓을지(Free) 정함
+        public class LuredState : LifeStateBase
         {
-            public BiteState(FishingPlayer player, FishLifecycleStateMachine fsm) : base(player, fsm)
+            public LuredState(FishingPlayer player, FishLifeStateMachine fsm) : base(player, fsm)
             {
             }
 
@@ -20,13 +20,13 @@ namespace ClimbGames.ProjectF
                     Player.PrepareFish(0);
 
                 bool playing = fish.Spec != null
-                    && Pattern.Play<BiteClip>(fish.Spec.biteClips, FishPatternEndMode.Once, Player, null, fish);
+                    && Pattern.Play<FishBiteClip>(fish.Spec.biteClips, FishPatternEndMode.Once, Player, null, fish);
 
                 if (playing == false)
                 {
                     // OnEnter 안의 전환은 이 진입이 끝난 뒤 실행됨
-                    Debug.LogError("[BiteState] 입질 클립이 없어 Idle 로 돌아갑니다.");
-                    fsm.ChangeState(FishLifecycleState.Idle);
+                    Debug.LogError("[BiteState] 입질 클립이 없어 Free 로 돌아갑니다.");
+                    fsm.ChangeState(FishLifeState.Free);
                 }
             }
 
@@ -37,7 +37,7 @@ namespace ClimbGames.ProjectF
 
                 FishSpec spec = Player.Model.Fish.Spec;
                 bool hooked = Random.value < spec.biteChance;
-                fsm.ChangeState(hooked ? FishLifecycleState.Fight : FishLifecycleState.Idle);
+                fsm.ChangeState(hooked ? FishLifeState.Hooked : FishLifeState.Free);
             }
 
             protected override void OnExit()

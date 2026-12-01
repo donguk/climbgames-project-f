@@ -5,13 +5,13 @@ namespace ClimbGames.ProjectF
     public partial class FishPatternStateMachine
     {
         // 질주: 플레이어 반대쪽 중 수역 여유가 가장 긴 방향으로
-        public class RunState : FightPatternStateBase
+        public class RunState : FightStateBase
         {
             private const int Candidates = 7;
             private Vector3 runDirection;
 
             protected override FishPatternState State => FishPatternState.Run;
-            RunClip Data => Clip as RunClip;
+            FishRunClip Data => Clip as FishRunClip;
 
             public RunState(FishingPlayer player, FishPatternStateMachine fsm) : base(player, fsm)
             {

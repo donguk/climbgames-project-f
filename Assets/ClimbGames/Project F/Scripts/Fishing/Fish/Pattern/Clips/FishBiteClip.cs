@@ -4,7 +4,7 @@ namespace ClimbGames.ProjectF
 {
     // 입질: 물고기가 바늘을 당기는 힘 (찌의 잠김·기울기·로드 휨은 이 힘이 줄을 타고 전해진 물리 결과)
     [CreateAssetMenu(menuName = "Project F/Pattern Clip/Bite")]
-    public class BiteClip : FishPatternClip
+    public class FishBiteClip : FishPatternClip
     {
         // 바늘을 당기는 힘 (kg, 무게 환산, 찌 buoyancyLoad 와 같은 단위), 가로축은 0 ~ 1 정규화 시간
         // + 는 pullAngle 방향으로 당김, − 는 위로 들어 올림 (올림 입질)

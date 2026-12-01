@@ -5,11 +5,11 @@ using UnityEngine.InputSystem;
 
 namespace ClimbGames.ProjectF
 {
-    public partial class FishingActorMachine
+    public partial class FishingStateMachine
     {
-        public class IdleState : ActorStateBase
+        public class IdleState : FishingStateBase
         {
-            public IdleState(FishingPlayer player, FishingActorMachine fsm) : base(player, fsm)
+            public IdleState(FishingPlayer player, FishingStateMachine fsm) : base(player, fsm)
             {
             }
 
@@ -19,7 +19,7 @@ namespace ClimbGames.ProjectF
                 model.CastingType.Subscribe(_ => ChangeCastingMotion(_)).AddTo(this);
 
                 Actor.Character.SetTrigger(FishingAnimation.Idle);
-                Player.MessageBroker.Receive<FishingEvent.OnCastingStarted>().Subscribe(_ => fsm.ChangeState(FishingActorState.Casting)).AddTo(this);
+                Player.MessageBroker.Receive<FishingEvent.OnCastingStarted>().Subscribe(_ => fsm.ChangeState(FishingState.Casting)).AddTo(this);
             }
 
             void ChangeCastingMotion(CastingType type)

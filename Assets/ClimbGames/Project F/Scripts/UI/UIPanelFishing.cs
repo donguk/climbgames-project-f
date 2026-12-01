@@ -85,7 +85,7 @@ namespace ClimbGames.ProjectF
                     }
             }
 
-            if (localPlayer.Model.ActorState.CurrentValue == FishingActorState.Fighting)
+            if (localPlayer.Model.ActorState.CurrentValue == FishingState.Fighting)
             {
                 FishingPlayerModel model = localPlayer.Model;
 
@@ -161,15 +161,15 @@ namespace ClimbGames.ProjectF
             }
         }
 
-        void OnChangeFishingState(FishingActorState state)
+        void OnChangeFishingState(FishingState state)
         {
             switch (state)
             {
-                case FishingActorState.Idle: SetCastingState(CastingState.None); break;
-                case FishingActorState.Waiting: SetCastingState(CastingState.Landing); break;
+                case FishingState.Idle: SetCastingState(CastingState.None); break;
+                case FishingState.Waiting: SetCastingState(CastingState.Landing); break;
             }
 
-            if (state == FishingActorState.Fighting)
+            if (state == FishingState.Fighting)
             {
                 sld_tension_gauge.gameObject.SetActive(true);
             }

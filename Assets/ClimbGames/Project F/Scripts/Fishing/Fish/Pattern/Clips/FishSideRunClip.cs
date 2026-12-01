@@ -4,7 +4,7 @@ namespace ClimbGames.ProjectF
 {
     // 측면 질주: 줄에 수직으로, 여유가 긴 쪽으로
     [CreateAssetMenu(menuName = "Project F/Pattern Clip/Side Run")]
-    public class SideRunClip : FightClip
+    public class FishSideRunClip : FishFightClip
     {
         [Tooltip("좌우 여유를 비교할 때 살피는 최대 거리 (m)")]
         [Range(0.5f, 16f)] public float lookDistance = 6f;   // FishingSpot.GetFreeDistance 의 검사 상한(16m)

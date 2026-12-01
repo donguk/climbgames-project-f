@@ -14,7 +14,7 @@ namespace ClimbGames.ProjectF
             public override string Name => "PatternBite";
 
             protected override FishPatternState State => FishPatternState.Bite;
-            BiteClip Data => Clip as BiteClip;
+            FishBiteClip Data => Clip as FishBiteClip;
 
             public BiteState(FishingPlayer player, FishPatternStateMachine fsm) : base(player, fsm)
             {
@@ -28,12 +28,14 @@ namespace ClimbGames.ProjectF
                 pullDirection = GetPullDirection(Data != null ? Data.pullAngle : 70f);
             }
 
-            protected override void OnProgress(float t)
+            protected override bool OnProgress(float t)
             {
                 if (Data != null && Data.pull != null && Actor.Bobber.IsFloating)
                     Actor.Hook.SetPull(pullDirection, Data.pull.Evaluate(t));
                 else
                     Actor.Hook.ClearPull();
+
+                return false;
             }
 
             protected override void OnExit()

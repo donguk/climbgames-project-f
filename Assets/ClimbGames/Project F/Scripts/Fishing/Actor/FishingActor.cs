@@ -53,7 +53,7 @@ namespace ClimbGames.ProjectF
 
         void OnDrawGizmos()
         {
-            if (player != null && player.Model.ActorState.CurrentValue == FishingActorState.Idle)
+            if (player != null && player.Model.ActorState.CurrentValue == FishingState.Idle)
             {
                 var segmentInfo = player.Spot.GetCastingArea(fishingCharacter.transform);
                 if (segmentInfo.IsValid)

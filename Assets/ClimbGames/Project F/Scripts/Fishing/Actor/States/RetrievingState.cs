@@ -4,11 +4,11 @@ using R3;
 
 namespace ClimbGames.ProjectF
 {
-    public partial class FishingActorMachine
+    public partial class FishingStateMachine
     {
-        public class RetrievingState : ActorStateBase
+        public class RetrievingState : FishingStateBase
         {
-            public RetrievingState(FishingPlayer player, FishingActorMachine fsm) : base(player, fsm)
+            public RetrievingState(FishingPlayer player, FishingStateMachine fsm) : base(player, fsm)
             {
             }
 
@@ -23,11 +23,11 @@ namespace ClimbGames.ProjectF
 
                 Actor.Character.Animator.OnNormalizedTimeReachedAsObservable(FishingAnimation.PullOut, 0.9f, Actor.Character.BodyLayer).Subscribe(_ =>
                 {
-                    fsm.ChangeState(FishingActorState.Idle);
+                    fsm.ChangeState(FishingState.Idle);
                 }).AddTo(this);
 
                 // 물고기 상태 idle
-                Player.FishLifecycle.ChangeState(FishLifecycleState.Idle);
+                Player.FishLifeFsm.ChangeState(FishLifeState.Free);
             }
         }
     }

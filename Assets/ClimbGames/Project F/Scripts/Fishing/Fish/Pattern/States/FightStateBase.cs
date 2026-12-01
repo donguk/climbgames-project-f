@@ -5,7 +5,7 @@ namespace ClimbGames.ProjectF
     public partial class FishPatternStateMachine
     {
         // 파이팅 클립 공통: 바늘을 문 물고기(HookedFish)의 헤엄 의도를 만듦
-        public abstract class FightPatternStateBase : PatternStateBase
+        public abstract class FightStateBase : PatternStateBase
         {
             private const float MinRestoreSpeed = 0.5f;     // 끌려오는 정도 계산의 최소 속도 (멈춘 물고기도 끌려옴)
             private const float MinOutward = 0.3f;          // 끌려오는 정도 계산의 최소 바깥 성분
@@ -13,10 +13,10 @@ namespace ClimbGames.ProjectF
             private const float MaxPull = 0.95f;            // 물고기 배율이 커도 목표 장력이 줄 강도를 넘지 않게
 
             protected HookedFish Fish => Machine.fish;
-            protected FightClip Fight => Clip as FightClip;
+            protected FishFightClip Fight => Clip as FishFightClip;
             protected float DepthRatio { get; private set; }
 
-            public FightPatternStateBase(FishingPlayer player, FishPatternStateMachine fsm) : base(player, fsm)
+            public FightStateBase(FishingPlayer player, FishPatternStateMachine fsm) : base(player, fsm)
             {
             }
 
@@ -28,12 +28,12 @@ namespace ClimbGames.ProjectF
                 DepthRatio = Mathf.Clamp01(Random.Range(depthRange.x, depthRange.y));
             }
 
-            protected override void OnProgress(float t)
+            protected override bool OnProgress(float t)
             {
-                if (Fish == null)
-                    return;
+                if (Fish != null)
+                    Fish.SetIntent(BuildIntent());
 
-                Fish.SetIntent(BuildIntent());
+                return false;
             }
 
             // 패턴이 원하는 수평 방향 (수역 조향 전)
@@ -46,7 +46,7 @@ namespace ClimbGames.ProjectF
             {
                 FishSpec spec = Spec;
                 FishDepthSetting depth = spec.Depth;
-                FightClip clip = Fight;
+                FishFightClip clip = Fight;
 
                 // 표 값(배율)은 인스펙터 범위를 거치지 않으므로 음수를 막음
                 float speed = (clip != null ? clip.speed : 0f) * Mathf.Max(0f, spec.speedScale) * Model.SpeedScale;

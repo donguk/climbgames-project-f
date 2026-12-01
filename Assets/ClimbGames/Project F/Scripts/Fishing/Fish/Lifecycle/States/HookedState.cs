@@ -2,18 +2,18 @@
 
 namespace ClimbGames.ProjectF
 {
-    public partial class FishLifecycleStateMachine
+    public partial class FishLifeStateMachine
     {
         // 파이팅: 바늘을 문 물고기를 만들고 파이팅 시퀀스(spec.fightClips)를 실행
         // 스태미나, 줄 끊김·바늘 빠짐, 다 끌어옴 판정
-        public class FightState : LifecycleStageBase
+        public class HookedState : LifeStateBase
         {
             private const float SubmitLineLength = 1f;
             private const float SettleRestoreGain = 4f;     // 끝난 뒤 줄에 끌려오는 정도
 
             private HookedFish hookedFish;
 
-            public FightState(FishingPlayer player, FishLifecycleStateMachine fsm) : base(player, fsm)
+            public HookedState(FishingPlayer player, FishLifeStateMachine fsm) : base(player, fsm)
             {
             }
 
@@ -33,11 +33,11 @@ namespace ClimbGames.ProjectF
 
                 // 물고기를 만들기 전에 파이팅 클립이 있는지 확인 (입질 클립만 있으면 시작하지 않음)
                 FishSpec spec = fish.Spec;
-                if (spec == null || Pattern.HasAny<FightClip>(spec.fightClips) == false)
+                if (spec == null || Pattern.HasAny<FishFightClip>(spec.fightClips) == false)
                 {
                     // OnEnter 안의 전환은 이 진입이 끝난 뒤 실행됨
                     Debug.LogError("[FightState] 파이팅 클립이 없어 Idle 로 돌아갑니다.");
-                    fsm.ChangeState(FishLifecycleState.Idle);
+                    fsm.ChangeState(FishLifeState.Free);
                     return;
                 }
 
@@ -63,11 +63,11 @@ namespace ClimbGames.ProjectF
                     mode = FishPatternEndMode.Loop;
                 }
 
-                if (Pattern.Play<FightClip>(spec.fightClips, mode, Player, hookedFish, fish) == false)
+                if (Pattern.Play<FishFightClip>(spec.fightClips, mode, Player, hookedFish, fish) == false)
                 {
                     // 만든 물고기는 Idle 의 DeleteHookedFish 가 정리
                     Debug.LogError("[FightState] 파이팅 시퀀스가 비어 Idle 로 돌아갑니다.");
-                    fsm.ChangeState(FishLifecycleState.Idle);
+                    fsm.ChangeState(FishLifeState.Free);
                 }
             }
 
@@ -94,8 +94,8 @@ namespace ClimbGames.ProjectF
                 FishSpec spec = fish.Spec;
 
                 // 스태미나: 패턴에 맞게 대응하면 빠르게, 아니면 느리게 소모 (휴식 중 감지 않으면 회복)
-                var current = Pattern.CurrentState as FishPatternStateMachine.FightPatternStateBase;
-                var clip = Pattern.Current as FightClip;
+                var current = Pattern.CurrentState as FishPatternStateMachine.FightStateBase;
+                var clip = Pattern.Current as FishFightClip;
                 if (current != null)
                 {
                     float baseRate = spec.staminaDuration > 0f ? 1f / spec.staminaDuration : 0f;
@@ -117,13 +117,13 @@ namespace ClimbGames.ProjectF
                 FishingRod rod = Actor.Rod;
                 if (model.tensionOverTime > rod.BreakTime || model.slackOverTime > rod.SlackTime)
                 {
-                    fsm.ChangeState(FishLifecycleState.Flee);
+                    fsm.ChangeState(FishLifeState.Escaped);
                     return;
                 }
 
                 // 다 끌어옴
                 if (Actor.Line.TotalLength < SubmitLineLength)
-                    fsm.ChangeState(FishLifecycleState.Submit);
+                    fsm.ChangeState(FishLifeState.Landed);
             }
         }
     }

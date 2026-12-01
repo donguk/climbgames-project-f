@@ -5,7 +5,7 @@ namespace ClimbGames.ProjectF
     public partial class FishPatternStateMachine
     {
         // 잠수: 수평은 지금 방향을 유지하고 바닥 쪽으로 (깊이는 depthRange 로)
-        public class DiveState : FightPatternStateBase
+        public class DiveState : FightStateBase
         {
             private Vector3 diveDirection;
 

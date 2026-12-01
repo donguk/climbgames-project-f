@@ -7,7 +7,7 @@ namespace ClimbGames.ProjectF
     // 물고기 행동 시퀀서 (입질, 파이팅을 구분하지 않음)
     // - Load: 물고기가 쓸 클립 asset 을 키당 한 번 불러옴 (Addressables 가 참조 수를 셈, 로드한 만큼 Release)
     // - Play: 생애 단계 상태가 OnEnter 에서 시퀀스(키 목록)와 끝난 뒤 규칙을 주면 FishPatternStateMachine 으로 실행
-    // - 다음 클립 고르기는 peek(TryPeek*) 와 적용(Commit) 을 나눔: 여러 번 물어봐도 시퀀스 위치가 바뀌지 않게
+    // - 다음 클립은 고르기와 전환을 MoveNext/BreakOut 한곳에서 함: 시퀀스 위치는 실제로 전환할 때만 바뀜
     public class FishPattern : IDisposable
     {
         private const string AddressFormat = "PatternClip/{0}.asset";
@@ -17,7 +17,9 @@ namespace ClimbGames.ProjectF
         private readonly List<FishPatternClip> sequence = new List<FishPatternClip>();
         private FishPatternEndMode endMode;
         private int index;                  // 지금 실행 중인 시퀀스 위치
+        private int repeatCount;            // 같은 타입 연속 횟수 (Random 모드 연속 제한용)
         private bool finished;
+        private FishModel model;            // Random 모드 가중치의 스태미나
         private FishPatternStateMachine machine;
 
         public FishPatternClip Current => machine?.Current?.Clip;
@@ -94,7 +96,9 @@ namespace ClimbGames.ProjectF
 
             endMode = mode;
             index = 0;
+            repeatCount = 1;
             finished = false;
+            this.model = model;
 
             if (sequence.Count == 0)
                 return false;
@@ -137,41 +141,68 @@ namespace ClimbGames.ProjectF
             return false;
         }
 
-        // 다음 클립 (상태를 바꾸지 않음). Once 가 끝이면 false
-        internal bool TryPeekNext(int repeatCount, float stamina, out FishPatternClip next, out int nextIndex)
+        // 지금 클립이 끝났을 때 (패턴 상태가 부름): 다음 클립으로 전환, Once 가 끝이면 정지
+        internal void MoveNext()
         {
-            next = null;
-            nextIndex = index;
+            if (SelectNext(out int next))
+                ChangeClip(next);
+            else
+                Finish();
+        }
 
+        // 지금 클립을 일찍 끝냄 (Rest 탈출): 다른 타입 클립이 있으면 전환하고 true, 없으면 아무것도 바꾸지 않고 false
+        // 고르기와 전환을 함께 하므로 조건이 이어지는 동안 매 스텝 불려도 시퀀스 위치가 넘어가지 않음
+        internal bool BreakOut()
+        {
+            if (SelectBreakOut(out int next) == false)
+                return false;
+
+            ChangeClip(next);
+            return true;
+        }
+
+        // 시퀀스 위치를 바꾸고 그 클립으로 전환 (실제 전환은 여기 하나, 같은 타입이면 다시 진입)
+        void ChangeClip(int next)
+        {
+            var clip = sequence[next];
+            repeatCount = clip.Type == sequence[index].Type ? repeatCount + 1 : 1;
+            index = next;
+            machine.ChangeState(clip.Type, new ClipParam(clip), restartIfSame: true);
+        }
+
+        // Once 시퀀스가 끝났을 때: 마지막 클립을 Exit 하고 정지 (입질 pull 도 여기서 정리)
+        // 생애 단계 상태가 IsFinished 를 보고 다음 단계로. 패턴 상태 OnFixedUpdate 의 마지막에서 불리므로 이후에 도는 코드 없음
+        void Finish()
+        {
+            finished = true;
+            machine?.Stop();
+        }
+
+        // 다음 클립 위치. Loop: 다음 칸(끝이면 처음), Once: 끝이면 false, Random: 가중치와 같은 타입 연속 제한
+        bool SelectNext(out int next)
+        {
+            next = index;
             if (sequence.Count == 0)
                 return false;
 
             switch (endMode)
             {
                 case FishPatternEndMode.Random:
-                    nextIndex = PickRandom(repeatCount, stamina, null);
-                    break;
+                    next = PickRandom(repeatCount, null);
+                    return true;
                 case FishPatternEndMode.Once:
-                    if (index + 1 >= sequence.Count)
-                        return false;
-                    nextIndex = index + 1;
-                    break;
+                    next = index + 1;
+                    return next < sequence.Count;
                 default:
-                    nextIndex = (index + 1) % sequence.Count;
-                    break;
+                    next = (index + 1) % sequence.Count;
+                    return true;
             }
-
-            next = sequence[nextIndex];
-            return true;
         }
 
-        // 지금 클립을 일찍 끝낼 때 갈 클립 (상태를 바꾸지 않음). 지금 타입과 다른 클립만, 없으면 false
-        // Loop/Once: 다음 칸부터 다른 타입의 첫 클립. Random: Run 우선, 없으면 다른 타입 아무거나
-        internal bool TryPeekBreakOut(float stamina, out FishPatternClip next, out int nextIndex)
+        // 일찍 끝낼 때 갈 위치 (지금 타입과 다른 클립만). Loop/Once: 다음 칸부터 다른 타입의 첫 클립, Random: Run 우선 → 다른 타입
+        bool SelectBreakOut(out int next)
         {
-            next = null;
-            nextIndex = index;
-
+            next = index;
             if (sequence.Count == 0)
                 return false;
 
@@ -179,14 +210,13 @@ namespace ClimbGames.ProjectF
 
             if (endMode == FishPatternEndMode.Random)
             {
-                int pick = PickRandom(0, stamina, FishPatternState.Run);
+                int pick = PickRandom(0, FishPatternState.Run);
                 if (pick < 0 || sequence[pick].Type == currentType)
-                    pick = PickRandom(0, stamina, null, currentType);
+                    pick = PickRandom(0, null, currentType);
                 if (pick < 0 || sequence[pick].Type == currentType)
                     return false;
 
-                nextIndex = pick;
-                next = sequence[pick];
+                next = pick;
                 return true;
             }
 
@@ -200,8 +230,7 @@ namespace ClimbGames.ProjectF
                 i %= count;
                 if (sequence[i].Type != currentType)
                 {
-                    nextIndex = i;
-                    next = sequence[i];
+                    next = i;
                     return true;
                 }
             }
@@ -209,26 +238,13 @@ namespace ClimbGames.ProjectF
             return false;
         }
 
-        // 고른 클립으로 실제로 넘어갈 때
-        internal void Commit(int nextIndex)
-        {
-            index = Mathf.Clamp(nextIndex, 0, Mathf.Max(0, sequence.Count - 1));
-        }
-
-        // Once 시퀀스가 끝났을 때 (정지 경로는 이것 하나): 마지막 클립을 Exit 하고 정지 (입질 pull 도 여기서 정리)
-        // 생애 단계 상태가 IsFinished 를 보고 다음 단계로. Advance 의 마지막 줄에서 불리므로 이후에 도는 코드 없음
-        internal void Finish()
-        {
-            finished = true;
-            machine?.Stop();
-        }
-
         // 가중치 랜덤 (EvaluateWeight). onlyType 이 있으면 그 타입만, excludeType 이 있으면 그 타입은 빼고
-        // repeatCount 가 MaxRepeat 이상이면 지금 타입은 뺌. 고를 게 없으면 -1 (연속 제한 때문이면 제한 없이 다시)
-        int PickRandom(int repeatCount, float stamina, FishPatternState? onlyType, FishPatternState? excludeType = null)
+        // repeat 가 MaxRepeat 이상이면 지금 타입은 뺌. 고를 게 없으면 -1 (연속 제한 때문이면 제한 없이 다시)
+        int PickRandom(int repeat, FishPatternState? onlyType, FishPatternState? excludeType = null)
         {
+            float stamina = model != null ? model.Stamina : 1f;
             FishPatternState currentType = sequence[index].Type;
-            FishPatternState? blocked = repeatCount >= MaxRepeat ? currentType : (FishPatternState?)null;
+            FishPatternState? blocked = repeat >= MaxRepeat ? currentType : (FishPatternState?)null;
 
             int pick = PickWeighted(stamina, onlyType, excludeType, blocked);
             if (pick < 0 && blocked.HasValue)

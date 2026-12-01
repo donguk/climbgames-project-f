@@ -26,7 +26,7 @@ namespace ClimbGames.ProjectF
 
         private bool IsPitchingMode => playerModel != null &&
                                         playerModel.CastingType.CurrentValue == CastingType.Pitching &&
-                                        playerModel.ActorState.CurrentValue == FishingActorState.Idle;
+                                        playerModel.ActorState.CurrentValue == FishingState.Idle;
         public Vector2 RotationDelta { get; private set; }
         public float ReelingInput { get; private set; }
         public float CastingIntensity { get; private set; }

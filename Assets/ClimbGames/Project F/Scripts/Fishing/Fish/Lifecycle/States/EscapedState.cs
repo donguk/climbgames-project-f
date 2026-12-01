@@ -2,11 +2,11 @@
 
 namespace ClimbGames.ProjectF
 {
-    public partial class FishLifecycleStateMachine
+    public partial class FishLifeStateMachine
     {
-        public class FleeState : LifecycleStageBase
+        public class EscapedState : LifeStateBase
         {
-            public FleeState(FishingPlayer player, FishLifecycleStateMachine fsm) : base(player, fsm)
+            public EscapedState(FishingPlayer player, FishLifeStateMachine fsm) : base(player, fsm)
             {
             }
 
@@ -21,7 +21,7 @@ namespace ClimbGames.ProjectF
 
             protected override void OnUpdate()
             {
-                fsm.ChangeState(FishLifecycleState.Idle);
+                fsm.ChangeState(FishLifeState.Free);
             }
         }
     }

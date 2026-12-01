@@ -21,13 +21,13 @@ namespace ClimbGames.ProjectF
 
         private ReactiveProperty<float> lineLength = new ReactiveProperty<float>();
         private ReactiveProperty<CastingType> castingType = new ReactiveProperty<CastingType>();
-        private ReactiveProperty<FishingActorState> actorState = new ReactiveProperty<FishingActorState>();
+        private ReactiveProperty<FishingState> actorState = new ReactiveProperty<FishingState>();
         private readonly FishModel fish;    // 소유는 FishingPlayer, 여기서는 상태·UI 가 읽을 참조만 공개
 
         public int ID => id;
         public ReadOnlyReactiveProperty<float> LineLength => lineLength;
         public ReadOnlyReactiveProperty<CastingType> CastingType => castingType;
-        public ReadOnlyReactiveProperty<FishingActorState> ActorState => actorState;
+        public ReadOnlyReactiveProperty<FishingState> ActorState => actorState;
         public FishModel Fish => fish;
 
         public FishingPlayerModel(int id, FishModel fish)
@@ -61,7 +61,7 @@ namespace ClimbGames.ProjectF
             reelingValue = value ? 1f : 0f;
         }
 
-        public void ChangeActorState(FishingActorState value)
+        public void ChangeActorState(FishingState value)
         {
             actorState.Value = value;
         }

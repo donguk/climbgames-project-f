@@ -4,11 +4,11 @@ using R3;
 
 namespace ClimbGames.ProjectF
 {
-    public partial class FishingActorMachine
+    public partial class FishingStateMachine
     {
-        public class FightingState : ActorStateBase
+        public class FightingState : FishingStateBase
         {
-            public FightingState(FishingPlayer player, FishingActorMachine fsm) : base(player, fsm)
+            public FightingState(FishingPlayer player, FishingStateMachine fsm) : base(player, fsm)
             {
             }
 
@@ -22,10 +22,10 @@ namespace ClimbGames.ProjectF
                 model.isDragging = false;
 
                 // 물고기 도망
-                Player.MessageBroker.Receive<FishingEvent.OnFishFlee>().Subscribe(_ => fsm.ChangeState(FishingActorState.Waiting)).AddTo(this);
+                Player.MessageBroker.Receive<FishingEvent.OnFishFlee>().Subscribe(_ => fsm.ChangeState(FishingState.Waiting)).AddTo(this);
 
                 // 물고기 잡음
-                Player.MessageBroker.Receive<FishingEvent.OnFishSubmit>().Subscribe(_ => fsm.ChangeState(FishingActorState.Catching)).AddTo(this);
+                Player.MessageBroker.Receive<FishingEvent.OnFishSubmit>().Subscribe(_ => fsm.ChangeState(FishingState.Catching)).AddTo(this);
             }
 
             protected override void OnUpdate()
