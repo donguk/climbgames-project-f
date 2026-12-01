@@ -36,8 +36,8 @@ namespace ClimbGames.ProjectF
         [SerializeField, Range(0.02f, 1.5f)] private float dampingRatio = 0.12f;
         [Tooltip("공기 저항 (1/s). 클수록 빠르게 돌리거나 움직일 때 계속 뒤처짐")]
         [SerializeField, Range(0f, 30f)] private float airDrag = 3f;
-        [Tooltip("기준 하중 (N). 0.1N ≈ 10g 이 매달린 무게")]
-        [SerializeField, Range(0.01f, 5f)] private float referenceTension = 0.1f;
+        [Tooltip("기준 하중 (N). 0.1N ≈ 10g 이 매달린 무게. 장비 데이터가 있으면 로드 파워(kg)로 덮어씀")]
+        [SerializeField, Min(0.01f)] private float referenceTension = 0.1f;
         [Tooltip("기준 하중일 때 휨 각도 (deg). 하중이 커질수록 maxBendAngle 까지 포화")]
         [SerializeField, Range(0.5f, 60f)] private float referenceBendAngle = 12f;
 
@@ -224,6 +224,15 @@ namespace ClimbGames.ProjectF
             float range = polarTable[hi] - polarTable[lo];
             float t = range > 1e-6f ? (polarDegrees - polarTable[lo]) / range : 0f;
             return maxBendAngle * (lo + t) / (TableSize - 1);
+        }
+
+        /// <summary>로드 파워: referenceForce(N) 하중일 때 referenceBendAngle(deg) 만큼 휨 (장비 데이터로 덮어씀)</summary>
+        public void SetPower(float referenceForce, float referenceBendAngle)
+        {
+            if (float.IsFinite(referenceForce) && referenceForce > 0f)
+                referenceTension = referenceForce;
+            if (float.IsFinite(referenceBendAngle))
+                this.referenceBendAngle = Mathf.Clamp(referenceBendAngle, 0.5f, maxBendAngle * 0.95f);
         }
 
         /// <summary>Fighting 게임 텐션: 줄이 당기는 방향(월드)과 텐션(0~1)</summary>

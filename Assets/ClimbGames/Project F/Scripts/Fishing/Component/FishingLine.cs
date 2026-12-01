@@ -67,6 +67,19 @@ namespace ClimbGames.ProjectF
         public FishingLinePoint EndPoint => endPoint;
         public FishingLinePoint HandlePoint => handlePoint;
 
+        // 장비 데이터(줄)로 강성·굵기·질량을 덮어씀 (직렬화 값은 장비가 없을 때의 기본값)
+        public void ApplyGear(FishingGear gear)
+        {
+            if (gear == null)
+                return;
+
+            float lineStiffness = gear.LineStiffness;
+            if (float.IsFinite(lineStiffness) && lineStiffness > 0f)
+                stiffness = lineStiffness;
+
+            lineBody.SetLineProperties(gear.LineDiameter, gear.LineDensity);
+        }
+
         // 로드 팁 스프링을 줄 물리에 넣음 (null 이면 팁은 rodTip 위치 고정점)
         public void SetRodTip(IRodTip rodTipSpring)
         {

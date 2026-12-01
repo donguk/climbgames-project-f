@@ -28,8 +28,8 @@ namespace ClimbGames.ProjectF
         [Tooltip("이 장력 이상이거나 드랙 중에 감는 상태가 breakTime 동안 이어지면 줄이 끊김")]
         [SerializeField, Range(0.1f, 1f)] private float breakThreshold = 0.95f;
         [SerializeField, Min(0.1f)] private float breakTime = 1.5f;
-        [Tooltip("이 장력 이하가 slackTime 동안 이어지면 바늘이 빠짐")]
-        [SerializeField, Range(0f, 0.5f)] private float slackThreshold = 0.02f;
+        [Tooltip("줄 장력(N)이 이 값 이하로 slackTime 동안 이어지면 바늘이 빠짐 (줄 강도와 무관한 절대값)")]
+        [SerializeField, Range(0f, 5f)] private float slackForce = 0.2f;
         [SerializeField, Min(0.1f)] private float slackTime = 5f;
 
         protected GameObject Model => model;
@@ -43,15 +43,14 @@ namespace ClimbGames.ProjectF
         public float RetrieveSpeed => retrieveSpeed;
         public float BreakThreshold => breakThreshold;
         public float BreakTime => breakTime;
-        public float SlackThreshold => slackThreshold;
+        public float SlackForce => slackForce;
         public float SlackTime => slackTime;
 
 #if UNITY_EDITOR
-        // 임계값 순서 유지: slack < drag <= break
+        // 임계값 순서 유지: drag <= break
         void OnValidate()
         {
             dragThreshold = Mathf.Min(dragThreshold, breakThreshold);
-            slackThreshold = Mathf.Clamp(slackThreshold, 0f, Mathf.Max(0f, dragThreshold - 0.05f));
         }
 #endif
 
@@ -68,6 +67,9 @@ namespace ClimbGames.ProjectF
             dragReelScale = Valid(gear.DragReelScale, dragReelScale, 0f, 1f);
             retrieveSpeed = Valid(gear.RetrieveSpeed, retrieveSpeed, 0.1f, 10f);
             breakTime = Valid(gear.BreakTime, breakTime, 0.1f, float.MaxValue);
+
+            if (bender != null)
+                bender.SetPower(gear.RodReferenceForce, FishingPhysics.RodPowerBendAngle);
         }
 
         static float Valid(float value, float fallback, float min, float max)

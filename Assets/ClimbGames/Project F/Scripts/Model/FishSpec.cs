@@ -11,7 +11,7 @@ namespace ClimbGames.ProjectF
         [Min(0.1f)] public float maxDepth;
         [Tooltip("바닥 위 여유 (m)")]
         [Min(0f)] public float bottomMargin;
-        [Tooltip("수면 아래 여유 (m)")]
+        [Tooltip("수면 아래 여유 (m): 몸(등) 위에 더 두는 여유")]
         [Min(0f)] public float surfaceMargin;
         [Tooltip("이보다 얕은 곳은 헤엄칠 수 없는 곳 (m)")]
         [Min(0f)] public float minSwimDepth;
@@ -25,8 +25,11 @@ namespace ClimbGames.ProjectF
         public int id;
         public string name;
 
+        // 크기
+        [Range(1f, 1000f)] public float lengthCm = 40f;             // 체장 (cm, 입 끝 ~ 꼬리 끝): 모델을 이 길이에 맞춰 스케일
+
         // 힘
-        [Min(0.1f)] public float pullKg = 1f;         // 최대 당김 (kg): 클립 pullForce 비율을 곱해 줄을 당김, 장비 줄 강도·드랙(kg)과 비교
+        [Min(0.1f)] public float pullKg = 3f;      // 최대 당김 (kg): 클립 pullForce 비율을 곱해 줄을 당김, 장비 줄 강도·드랙(kg)과 비교
         [Min(0f)] public float speedScale = 1f;           // 같은 패턴 asset 에 곱하는 물고기별 배율
         public FishEnduranceType endurance = FishEnduranceType.Steady;
         [Range(0f, 1f)] public float minPowerScale = 0.2f;      // 완전히 지쳤을 때 속도 배율 (0~1)
@@ -38,14 +41,14 @@ namespace ClimbGames.ProjectF
         [Range(0f, 20f)] public float restRecoverPercent = 2.5f;    // Rest 중 감지 않으면 초당 회복 (%)
 
         // 장력 노이즈
-        [Range(0f, 0.2f)] public float tensionJitterIntensity = 0.05f;
+        [Range(0f, 0.2f)] public float tensionJitterIntensity = 0.05f;      // 물고기 최대 당김 대비 흔들림 (0~0.2)
         [Min(0f)] public float tensionJitterFrequency = 10f;
 
         // 이동·깊이
         [Min(0.01f)] public float verticalSpeed = 1f;        // 최대 상하 속도 (m/s)
         [Min(0.1f)] public float maxDepth = 3f;
         [Min(0f)] public float bottomMargin = 0.2f;
-        [Min(0f)] public float surfaceMargin = 0.1f;
+        [Min(0f)] public float surfaceMargin = 0.05f;           // 몸(등) 위 수면까지 추가 여유 (m)
         [Min(0f)] public float minSwimDepth = 0.3f;
 
         // 행동 시퀀스: 클립 키(asset 이름) 목록, 순서대로 실행 (엑셀에서는 한 칸 "Run,SideRun,Rest" 처럼)
@@ -71,7 +74,8 @@ namespace ClimbGames.ProjectF
         {
             id = 0;
             name = "기본";
-            pullKg = 1f;        // 기본 줄(1kg)에서 Run(pullForce 0.7) 장력 ≈ 0.7: 이전 동작과 같은 크기
+            lengthCm = 40f;
+            pullKg = 3f;        // 중형: 기본 장비(4kg 줄, 드랙 3kg)와 궁합 g = 드랙 3kg ÷ 3kg = 1.0 (정석), Run 장력 ≈ 0.53
             speedScale = 1f;
             endurance = FishEnduranceType.Steady;
             minPowerScale = 0.2f;
@@ -83,10 +87,10 @@ namespace ClimbGames.ProjectF
             verticalSpeed = 1f;
             maxDepth = 3f;
             bottomMargin = 0.2f;
-            surfaceMargin = 0.1f;
+            surfaceMargin = 0.05f;
             minSwimDepth = 0.3f;
             biteClips = new string[] { "Bite" };
-            biteChance = 0.5f;
+            biteChance = 1f;
             fightClips = new string[] { "Run"/*, "SideRun", "Dive", "HeadShake", "Rest"*/ };
             fightEndMode = FishPatternEndMode.Loop;
         }

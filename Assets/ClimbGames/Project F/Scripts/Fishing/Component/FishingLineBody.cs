@@ -521,6 +521,15 @@ namespace ClimbGames.ProjectF
             return Mathf.Clamp(height, 0f, Mathf.Max(0f, Length - MinSpanLength));
         }
 
+        // 줄 굵기(m)와 1m 질량(kg/m): 장비 데이터로 덮어씀. 줄 점 질량은 다음 Step 의 ResetLineProperties 에서 반영
+        public void SetLineProperties(float diameter, float density)
+        {
+            if (float.IsFinite(diameter) && diameter > 0f)
+                lineDiameter = diameter;
+            if (float.IsFinite(density) && density > 0f)
+                lineDensity = density;
+        }
+
         // stiffness: 줄을 1 배 늘리는 데 드는 힘 (N)
         public void Step(float deltaTime, Vector3 tipPosition, float stiffness)
         {

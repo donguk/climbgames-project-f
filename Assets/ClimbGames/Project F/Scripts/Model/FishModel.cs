@@ -83,7 +83,7 @@ namespace ClimbGames.ProjectF
                 stamina = Mathf.Clamp01(stamina + value);
         }
 
-        // 장력 노이즈 (-intensity ~ +intensity, 지치면 약해짐), 패턴별 jitter 는 호출하는 쪽에서 곱함
+        // 장력 노이즈 (N): 물고기 최대 당김 × (-intensity ~ +intensity), 지치면 약해짐. 패턴별 jitter 는 호출하는 쪽에서 곱함
         public float GetTensionNoise(float time)
         {
             if (spec == null)
@@ -91,7 +91,7 @@ namespace ClimbGames.ProjectF
 
             float currentJitter = Mathf.Max(0.01f, spec.tensionJitterIntensity * SpeedScale);
             float noise = (Mathf.PerlinNoise(time * spec.tensionJitterFrequency + noiseSeed, 0f) * 2f) - 1f;
-            return noise * currentJitter;
+            return noise * currentJitter * Mathf.Max(0f, spec.pullKg) * FishingPhysics.KgToNewton;
         }
 
         // 지구력 타입별 힘 곡선 f(stamina), 0~1

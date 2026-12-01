@@ -43,9 +43,11 @@ namespace ClimbGames.ProjectF
                 // (solver 가 한 번이라도 NaN 을 내면 currentTension 에 굳어 끊김·드랙 판정이 사라지므로 막음)
                 float tipTension = Actor.Line.Body.TipTension;
                 model.lineForce = float.IsFinite(tipTension) ? Mathf.Max(0f, tipTension) : 0f;
-                float lineTension = model.lineForce / Mathf.Max(0.1f, rod.BreakForce);
+                float breakForce = Mathf.Max(0.1f, rod.BreakForce);
+                float lineTension = model.lineForce / breakForce;
+                // 노이즈는 물고기 힘 기준 (N) 이라 줄 강도로 나눠 비율로 (굵은 줄일수록 게이지 흔들림이 작음)
                 if (model.reelingValue <= 0f)
-                    lineTension += model.Fish.GetTensionNoise(Time.time) * hookedFish.Intent.jitter;
+                    lineTension += model.Fish.GetTensionNoise(Time.time) * hookedFish.Intent.jitter / breakForce;
 
                 model.lineTension = Mathf.Clamp01(lineTension);
                 model.currentTension = Mathf.MoveTowards(model.currentTension, model.lineTension, Time.deltaTime);
@@ -57,8 +59,8 @@ namespace ClimbGames.ProjectF
                 else
                     model.tensionOverTime = 0f;
 
-                // 줄이 느슨한 시간
-                if (model.currentTension <= rod.SlackThreshold)
+                // 줄이 느슨한 시간: 노이즈를 뺀 실제 장력(N)을 절대값과 비교 (줄 강도와 무관, 노이즈가 느슨함을 가리지 않게)
+                if (model.lineForce <= rod.SlackForce)
                     model.slackOverTime += Time.deltaTime;
                 else
                     model.slackOverTime = 0f;

@@ -8,7 +8,9 @@ namespace ClimbGames.ProjectF
         // 스태미나, 줄 끊김·바늘 빠짐, 다 끌어옴 판정
         public class HookedState : LifeStateBase
         {
-            private const float SubmitLineLength = 1f;
+            private const float SubmitLineLength = 1f;      // 안전망: 스태미나가 남은 채 발밑까지 끌려온 경우
+            private const float LandingDistance = 3f;       // 랜딩 범위: 캐릭터와 물고기의 수평 거리 (m)
+            private const float LandingStamina = 0.3f;      // 이 스태미나 이하로 지쳐야 랜딩
             private const float SettleRestoreGain = 4f;     // 끝난 뒤 줄에 끌려오는 정도
 
             private HookedFish hookedFish;
@@ -122,8 +124,17 @@ namespace ClimbGames.ProjectF
                     return;
                 }
 
-                // 다 끌어옴
-                if (Actor.Line.TotalLength < SubmitLineLength)
+                // 다 끌어옴: 지친 물고기가 랜딩 범위에 들어오거나 물가까지 끌려옴
+                // (줄 길이로 보면 로드 팁이 수면 위라 그 전에 물고기가 공중에 뜸, 캐릭터가 물가 뒤 땅에 있으면 물가에서 막힘)
+                bool landing = false;
+                if (hookedFish != null && fish.Stamina <= LandingStamina)
+                {
+                    Vector3 offset = hookedFish.transform.position - Actor.transform.position;
+                    offset.y = 0f;
+                    landing = offset.sqrMagnitude <= LandingDistance * LandingDistance || hookedFish.IsAtShore;
+                }
+
+                if (landing || Actor.Line.TotalLength < SubmitLineLength)
                     fsm.ChangeState(FishLifeState.Landed);
             }
 
