@@ -93,23 +93,24 @@ namespace ClimbGames.ProjectF
                 FishModel fish = model.Fish;
                 FishSpec spec = fish.Spec;
 
-                // 스태미나: 패턴에 맞게 대응하면 빠르게, 아니면 느리게 소모 (휴식 중 감지 않으면 회복)
+                // 스태미나 (0~1): 패턴에 맞게 대응하면 빠르게, 아니면 missDrainRatio 만큼만 소모 (휴식 중 감지 않으면 회복)
+                // 압박 계수: 줄 장력이 물고기 힘에 비해 약하면(장비 열세, 느슨한 줄) 덜 지침
                 var current = Pattern.CurrentState as FishPatternStateMachine.FightStateBase;
                 var clip = Pattern.Current as FishFightClip;
                 if (current != null)
                 {
-                    float baseRate = spec.staminaDuration > 0f ? 1f / spec.staminaDuration : 0f;
                     bool countered = current.IsCountered();
 
                     if (clip != null && clip.Type == FishPatternState.Rest && countered == false)
                     {
-                        fish.RecoverStamina(baseRate * spec.restRecover * Time.fixedDeltaTime);
+                        fish.RecoverStamina(Mathf.Max(0f, spec.restRecoverPercent) * 0.01f * Time.fixedDeltaTime);
                     }
                     else
                     {
                         float cost = clip != null ? clip.staminaCost : 1f;
-                        float multiplier = countered ? spec.counteredMultiplier : spec.uncounteredMultiplier;
-                        fish.DecreaseStamina(baseRate * cost * multiplier * Time.fixedDeltaTime);
+                        float accuracy = countered ? 1f : Mathf.Clamp01(spec.missDrainRatio);
+                        float pressure = EvaluatePressure(model.lineForce, fish.PullNewton);
+                        fish.DecreaseStamina(cost * accuracy * pressure / Mathf.Max(1f, spec.fightTime) * Time.fixedDeltaTime);
                     }
                 }
 
@@ -124,6 +125,18 @@ namespace ClimbGames.ProjectF
                 // 다 끌어옴
                 if (Actor.Line.TotalLength < SubmitLineLength)
                     fsm.ChangeState(FishLifeState.Landed);
+            }
+
+            // 압박 계수 (0~1): 물고기가 지금 낼 수 있는 힘 대비 줄 장력 비율 r 이 PressureReference 이상이면 1
+            static float EvaluatePressure(float lineForce, float fishPullNewton)
+            {
+                // 물고기 힘이 없거나 NaN 이면 압박 판정을 하지 않음
+                if (float.IsFinite(fishPullNewton) == false || fishPullNewton <= 0.01f)
+                    return 1f;
+
+                float r = Mathf.Max(0f, lineForce) / fishPullNewton;
+                float t = Mathf.Min(1f, r / FishingPhysics.PressureReference);
+                return Mathf.Pow(t, FishingPhysics.PressureExponent);
             }
         }
     }

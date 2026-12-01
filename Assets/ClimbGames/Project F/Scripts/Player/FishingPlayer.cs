@@ -29,7 +29,8 @@ namespace ClimbGames.ProjectF
         public FishingPlayer(int id)
         {
             fishModel = new FishModel();
-            model = new FishingPlayerModel(id, fishModel);
+            // 장비는 표가 생기면 플레이어 데이터에서 id 를 받아 옴 (지금은 임시 장비)
+            model = new FishingPlayerModel(id, fishModel, new FishingGear(0, 0, 0));
             messageBroker = FishingEvent.GetBroker(id);
 
             fishFsm = new FishingStateMachine();
@@ -103,7 +104,7 @@ namespace ClimbGames.ProjectF
                 hookedFish = AssetManager.Instantiate<HookedFish>("HookedFish");
 
             hookedFish.transform.position = hook.transform.position;
-            hookedFish.Initialize();
+            hookedFish.Initialize(fishModel);
 
             return hookedFish;
         }

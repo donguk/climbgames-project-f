@@ -40,10 +40,13 @@ namespace ClimbGames.ProjectF
         // 스태미나에 따른 당기는 힘 배율
         public float PullScale => Mathf.Pow(SpeedScale, PullExponent);
 
+        // 지금 낼 수 있는 최대 당김 (N): 최대 당김(kg) × 스태미나 배율
+        public float PullNewton => spec != null ? Mathf.Max(0f, spec.pullKg) * FishingPhysics.KgToNewton * PullScale : 0f;
+
         // 물고기 결정: 기본 데이터를 채움 (엑셀이 생기면 표에서 spec 을 받아 오게만 바꿈)
         public void Initialize(int fishId)
         {
-            spec = CreateTempSpec(fishId);
+            spec = new FishSpec(fishId);
             stamina = 1f;
             noiseSeed = Random.Range(0f, 1000f);
             isHooked.Value = false;
@@ -107,35 +110,6 @@ namespace ClimbGames.ProjectF
                 default:
                     return s;
             }
-        }
-
-        // 임시 물고기 데이터 (엑셀 전까지, 지금은 기본 1종)
-        static FishSpec CreateTempSpec(int fishId)
-        {
-            return new FishSpec()
-            {
-                id = 0,
-                name = "기본",
-                staminaDuration = 20f,
-                endurance = FishEnduranceType.Steady,
-                minPowerScale = 0.2f,
-                speedScale = 1f,
-                pullScale = 1f,
-                counteredMultiplier = 1.5f,
-                uncounteredMultiplier = 0.3f,
-                restRecover = 0.5f,
-                tensionJitterIntensity = 0.05f,
-                tensionJitterFrequency = 10f,
-                verticalSpeed = 1f,
-                maxDepth = 3f,
-                bottomMargin = 0.2f,
-                surfaceMargin = 0.1f,
-                minSwimDepth = 0.3f,
-                biteClips = new string[] { "Bite" },
-                biteChance = 0.5f,
-                fightClips = new string[] { "Run", "SideRun", "Dive", "HeadShake", "Rest" },
-                fightEndMode = FishPatternEndMode.Loop,
-            };
         }
     }
 }

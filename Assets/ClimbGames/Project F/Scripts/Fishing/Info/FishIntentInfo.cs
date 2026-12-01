@@ -23,7 +23,7 @@ namespace ClimbGames.ProjectF
         public float depthRatio;
 
         /// <summary>
-        /// 버티는 힘 (0~1): 똑바로 도망칠 때 유지되는 장력
+        /// 목표 당김 (N): 똑바로 도망칠 때 유지되는 줄 장력
         /// </summary>
         public float pullForce;
 

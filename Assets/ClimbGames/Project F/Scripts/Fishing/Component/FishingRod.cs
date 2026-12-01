@@ -20,6 +20,10 @@ namespace ClimbGames.ProjectF
         [Tooltip("드랙 중 릴링 효과 배율")]
         [SerializeField, Range(0f, 1f)] private float dragReelScale = 0.3f;
 
+        [Header("Reel")]
+        [Tooltip("감기 속도 (m/s)")]
+        [SerializeField, Min(0.1f)] private float retrieveSpeed = 1f;
+
         [Header("Line Break / Slack")]
         [Tooltip("이 장력 이상이거나 드랙 중에 감는 상태가 breakTime 동안 이어지면 줄이 끊김")]
         [SerializeField, Range(0.1f, 1f)] private float breakThreshold = 0.95f;
@@ -36,6 +40,7 @@ namespace ClimbGames.ProjectF
         public float DragThreshold => dragThreshold;
         public float DragSpeed => dragSpeed;
         public float DragReelScale => dragReelScale;
+        public float RetrieveSpeed => retrieveSpeed;
         public float BreakThreshold => breakThreshold;
         public float BreakTime => breakTime;
         public float SlackThreshold => slackThreshold;
@@ -49,6 +54,26 @@ namespace ClimbGames.ProjectF
             slackThreshold = Mathf.Clamp(slackThreshold, 0f, Mathf.Max(0f, dragThreshold - 0.05f));
         }
 #endif
+
+        // 장비 데이터(줄·릴·로드)로 값을 덮어씀 (직렬화 값은 장비가 없을 때의 기본값)
+        public void ApplyGear(FishingGear gear)
+        {
+            if (gear == null)
+                return;
+
+            // 표 값이 NaN 이면 Mathf.Max/Clamp 로 걸러지지 않으므로 그 값만 건너뜀 (직렬화 기본값 유지)
+            breakForce = Valid(gear.BreakForce, breakForce, 0.1f, float.MaxValue);
+            dragThreshold = Valid(gear.DragThreshold, dragThreshold, 0.1f, breakThreshold);
+            dragSpeed = Valid(gear.DragSpeed, dragSpeed, 0f, 10f);
+            dragReelScale = Valid(gear.DragReelScale, dragReelScale, 0f, 1f);
+            retrieveSpeed = Valid(gear.RetrieveSpeed, retrieveSpeed, 0.1f, 10f);
+            breakTime = Valid(gear.BreakTime, breakTime, 0.1f, float.MaxValue);
+        }
+
+        static float Valid(float value, float fallback, float min, float max)
+        {
+            return float.IsFinite(value) ? Mathf.Clamp(value, min, max) : fallback;
+        }
 
         // Fighting 게임 텐션: 줄이 당기는 방향(월드)과 텐션(0~1)
         public void SetLoad(Vector3 worldDirection, float tension01)

@@ -43,10 +43,16 @@ model: opus
 - 프로젝트에서 바로 고치는 게 나은지, 프레임워크에서 고치는 게 나은지 기준을 함께 적는다. 게임 고유 규칙이면 프로젝트, 다른 게임에서도 반복될 일이면 프레임워크다.
 
 ## 프로젝트 맥락 (참고)
-- 줄 물리: `Assets/ClimbGames/Project F/Scripts/Fishing/Component/FishingLineBody.cs` (서브스텝, XPBD, 삼중대각 풀이), 로드 휨: `FishingRodBender.cs` (`IRodTip`)
-- FSM: ClimbGames Framework 의 `FSM<T>`, 상태는 `partial class` 중첩 클래스 (`FishingActorMachine`, `FishMachine`, `FishFightMachine`)
-- 데이터: `FishData`, `FishFightPattern`, `FishBiteClip` (ScriptableObject, Addressables 로 로드)
-- 규칙: private 필드 camelCase, public 메서드·프로퍼티 PascalCase, 비동기는 UniTask, 주석은 한국어
+작업 전에 실제 파일을 읽어 최신 상태를 확인한다. 루트는 `Assets/ClimbGames/Project F/Scripts/`.
+- 줄 물리: `Fishing/Component/FishingLineBody.cs` (서브스텝, XPBD, 삼중대각 풀이), 코어 `Fishing/Component/Core/VerletLine.cs`, 로드 휨 `Fishing/Component/FishingRodBender.cs` (`IRodTip`), 장비 `FishingRod`, `FishingHook`, `FishingBobber`, `FishingSinker`
+- 최상위 객체: `Player/FishingPlayer.cs` (Model·Actor·HookedFish 소유, `PrepareFish`, `CreateHookedFish`), 이벤트는 `FishingEvent` + `Utilities/MessageBroker.cs`
+- FSM: ClimbGames Framework 의 `FSM<T>`, 상태는 `partial class` 중첩 클래스
+  - `FishingStateMachine` (`Fishing/Actor/`, 1인칭 캐릭터: Idle, Casting, Waiting, Fighting, Catching, Retrieving)
+  - `FishLifeStateMachine` (`Fishing/Fish/Lifecycle/`, 물고기 생애 주기: Free → Lured → Hooked → Landed/Escaped)
+  - `FishPatternStateMachine` (`Fishing/Fish/Pattern/`, 클립 실행: Bite, Run, SideRun, Dive, HeadShake, Rest / `FightStateBase.IsCountered`)
+- 패턴: `FishPattern` (클립 시퀀서, 가중치 랜덤, 클립 Addressables 로드·Release), 클립 SO `FishPatternClip` → `FishBiteClip`, `FishFightClip`(→ Run/SideRun/Dive/HeadShake/Rest 클립), 에셋 `Data/PatternClip/*.asset`
+- 데이터: `Model/FishSpec.cs` (물고기 한 종 표 데이터, 엑셀 한 행 모양, 지금은 임시 값), `Model/FishModel.cs` (런타임 물고기: 스태미나 절대값 0~`maxStamina`, `StaminaRatio`, R3 `ReactiveProperty`), `Model/FishingPlayerModel.cs`, 전달 정보 struct `Fishing/Info/*Info.cs`
+- 규칙: private 필드 camelCase, public 메서드·프로퍼티 PascalCase, 비동기는 UniTask, 필드 → 프로퍼티 → 메서드 순서, 주석은 한국어
 
 ## 보고 형식 (한국어)
 중요한 것부터, 의견마다:

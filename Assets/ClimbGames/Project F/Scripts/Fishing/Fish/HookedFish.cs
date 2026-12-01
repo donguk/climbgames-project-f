@@ -12,6 +12,7 @@ namespace ClimbGames.ProjectF
         [SerializeField, Min(0f)] private float depthGain = 2f;            // 목표 깊이로 붙는 정도 (1/s)
         [SerializeField, Min(0.1f)] private float maxRestoreSpeed = 10f;   // 줄에 끌려오는 최대 속도 (m/s)
 
+        private FishModel model;
         private FishingSpot spot;
         private FishDepthSetting depth;
         private float verticalSpeed = 1f;
@@ -41,8 +42,9 @@ namespace ClimbGames.ProjectF
             }
         }
 
-        public void Initialize()
+        public void Initialize(FishModel model)
         {
+            this.model = model;
             modelRoot.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             intent = default;
             ClearLineForce();
@@ -190,7 +192,23 @@ namespace ClimbGames.ProjectF
             UnityEditor.Handles.color = Color.blue;
             UnityEditor.Handles.DrawWireDisc(new Vector3(position.x, debugFloorY, position.z), Vector3.up, 0.15f);
 
-            UnityEditor.Handles.Label(position + Vector3.up * 0.3f, intent.state.ToString());
+            // 상태와 스태미나 비율 (초록 → 빨강 막대)
+            Vector3 labelPosition = position + Vector3.up * 0.3f;
+            if (model != null)
+            {
+                float stamina = model.Stamina;
+                UnityEditor.Handles.Label(labelPosition, $"{intent.state}  {stamina:P0}");
+
+                Vector3 barStart = position + Vector3.up * 0.25f;
+                Gizmos.color = Color.gray;
+                Gizmos.DrawLine(barStart, barStart + Vector3.right * 0.5f);
+                Gizmos.color = Color.Lerp(Color.red, Color.green, stamina);
+                Gizmos.DrawLine(barStart, barStart + Vector3.right * (0.5f * stamina));
+            }
+            else
+            {
+                UnityEditor.Handles.Label(labelPosition, intent.state.ToString());
+            }
         }
 #endif
     }

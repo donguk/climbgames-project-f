@@ -20,6 +20,15 @@ namespace ClimbGames.ProjectF
         public const string PullOut_Catch = "PullOut_Catch";
     }
 
+    // 장비·물고기 힘과 스태미나 압박에 쓰는 공통 값 (밸런싱이 잦아지면 전역 설정 asset 으로 옮김)
+    public static class FishingPhysics
+    {
+        public const float KgToNewton = 9.81f;
+        public const float DragRatio = 0.75f;           // 드랙 = 줄 강도의 75% (릴 최대 드랙이 더 낮으면 그 값)
+        public const float PressureReference = 0.6f;    // 물고기 힘 대비 장력이 이 비율 이상이면 압박 최대
+        public const float PressureExponent = 2f;       // 압박이 모자랄 때 소모가 줄어드는 정도 (장비 열세 페널티)
+    }
+
     public enum CastingType
     {
         Pitching,

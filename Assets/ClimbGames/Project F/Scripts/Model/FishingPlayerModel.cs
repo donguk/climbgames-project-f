@@ -13,6 +13,7 @@ namespace ClimbGames.ProjectF
         public float castingIntensity;
         public float reelingValue;
 
+        public float lineForce;         // 줄 물리의 실제 팁 장력 (N)
         public float lineTension;
         public float currentTension;
         public float tensionOverTime;   // 끊김 한계를 넘은 시간
@@ -23,17 +24,20 @@ namespace ClimbGames.ProjectF
         private ReactiveProperty<CastingType> castingType = new ReactiveProperty<CastingType>();
         private ReactiveProperty<FishingState> actorState = new ReactiveProperty<FishingState>();
         private readonly FishModel fish;    // 소유는 FishingPlayer, 여기서는 상태·UI 가 읽을 참조만 공개
+        private readonly FishingGear gear;  // 지금 쓰는 줄·릴·로드
 
         public int ID => id;
         public ReadOnlyReactiveProperty<float> LineLength => lineLength;
         public ReadOnlyReactiveProperty<CastingType> CastingType => castingType;
         public ReadOnlyReactiveProperty<FishingState> ActorState => actorState;
         public FishModel Fish => fish;
+        public FishingGear Gear => gear;
 
-        public FishingPlayerModel(int id, FishModel fish)
+        public FishingPlayerModel(int id, FishModel fish, FishingGear gear)
         {
             this.id = id;
             this.fish = fish;
+            this.gear = gear;
         }
 
         public void SetMovement(float horizontal, float vertical)

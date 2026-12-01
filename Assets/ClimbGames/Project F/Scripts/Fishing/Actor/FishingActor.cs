@@ -38,6 +38,7 @@ namespace ClimbGames.ProjectF
             // 착용
             fishingRod.transform.SetParent(fishingCharacter.RodHandle, false);
             fishingRod.transform.localPosition = Vector3.zero;
+            fishingRod.ApplyGear(player.Model.Gear);
             await UniTask.NextFrame();
 
             // 라인 생성 (로드 팁은 줄 물리에서 스프링에 묶인 질점으로 풂)

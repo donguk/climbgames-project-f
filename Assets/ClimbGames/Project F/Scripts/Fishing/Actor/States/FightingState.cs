@@ -16,6 +16,7 @@ namespace ClimbGames.ProjectF
             {
                 // 데이터 초기화
                 FishingPlayerModel model = Player.Model;
+                model.lineForce = 0f;
                 model.lineTension = model.currentTension = 0f;
                 model.tensionOverTime = 0f;
                 model.slackOverTime = 0f;
@@ -41,7 +42,8 @@ namespace ClimbGames.ProjectF
                 // 텐션: 줄 물리의 실제 팁 장력(N, 서브스텝 평균) / 줄 강도
                 // (solver 가 한 번이라도 NaN 을 내면 currentTension 에 굳어 끊김·드랙 판정이 사라지므로 막음)
                 float tipTension = Actor.Line.Body.TipTension;
-                float lineTension = float.IsFinite(tipTension) ? tipTension / Mathf.Max(0.1f, rod.BreakForce) : 0f;
+                model.lineForce = float.IsFinite(tipTension) ? Mathf.Max(0f, tipTension) : 0f;
+                float lineTension = model.lineForce / Mathf.Max(0.1f, rod.BreakForce);
                 if (model.reelingValue <= 0f)
                     lineTension += model.Fish.GetTensionNoise(Time.time) * hookedFish.Intent.jitter;
 
@@ -68,6 +70,7 @@ namespace ClimbGames.ProjectF
             {
                 Actor.Rod.ClearLoad();
                 Player.Model.isDragging = false;
+                Player.Model.lineForce = 0f;
 
                 // 파이팅이 끝나면 지난 줄 힘이 남아 물고기를 계속 끌지 않게
                 if (Fish != null)
@@ -96,7 +99,7 @@ namespace ClimbGames.ProjectF
                 }
 
                 if (reelingValue > 0f)
-                    Actor.Line.Reeling(reelingValue * Time.fixedDeltaTime);
+                    Actor.Line.Reeling(reelingValue * rod.RetrieveSpeed * Time.fixedDeltaTime);
 
                 // 물고기는 줄 끝(바늘) 구간의 실제 장력으로 위쪽 줄 방향으로 끌려옴
                 // 늘어난 양 ≈ 장력 · 줄 길이 / 강성 (줄 전체가 같은 장력으로 늘어난다고 봄, 길이는 solver 의 실제 줄 길이)

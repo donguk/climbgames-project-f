@@ -25,17 +25,17 @@ namespace ClimbGames.ProjectF
         public int id;
         public string name;
 
-        // 힘·지구력
-        [Min(1f)] public float staminaDuration = 20f;     // 기본 소모로 다 닳는 시간 (초)
+        // 힘
+        [Min(0.1f)] public float pullKg = 1f;         // 최대 당김 (kg): 클립 pullForce 비율을 곱해 줄을 당김, 장비 줄 강도·드랙(kg)과 비교
+        [Min(0f)] public float speedScale = 1f;           // 같은 패턴 asset 에 곱하는 물고기별 배율
         public FishEnduranceType endurance = FishEnduranceType.Steady;
         [Range(0f, 1f)] public float minPowerScale = 0.2f;      // 완전히 지쳤을 때 속도 배율 (0~1)
-        [Min(0f)] public float speedScale = 1f;           // 같은 패턴 asset 에 곱하는 물고기별 배율
-        [Min(0f)] public float pullScale = 1f;
 
-        // 스태미나 소모 규칙
-        [Min(0f)] public float counteredMultiplier = 1.5f;    // 플레이어가 정답 대응할 때 소모 배율
-        [Min(0f)] public float uncounteredMultiplier = 0.3f;  // 대응하지 못할 때 소모 배율
-        [Min(0f)] public float restRecover = 0.5f;            // 휴식 중 감지 않으면 회복 배율 (소모 속도 기준)
+        // 스태미나 (0~1 비율로 닳음)
+        // 초당 소모 = 클립 staminaCost × (대응 성공 1 / 실패 missDrainRatio) × 압박 계수(장력) / fightTime
+        [Min(1f)] public float fightTime = 25f;                 // 충분히 압박하며 완벽히 대응할 때 다 닳는 시간 (초, Rest 제외)
+        [Range(0f, 1f)] public float missDrainRatio = 0.3f;     // 대응 실패 시 소모 비율 (낮을수록 실수에 엄격 = 어려움)
+        [Range(0f, 20f)] public float restRecoverPercent = 2.5f;    // Rest 중 감지 않으면 초당 회복 (%)
 
         // 장력 노이즈
         [Range(0f, 0.2f)] public float tensionJitterIntensity = 0.05f;
@@ -61,5 +61,34 @@ namespace ClimbGames.ProjectF
             surfaceMargin = Mathf.Max(0f, surfaceMargin),
             minSwimDepth = Mathf.Max(0f, minSwimDepth),
         };
+
+        public FishSpec(int fishId)
+        {
+            SetupTempSpec(fishId);
+        }
+
+        void SetupTempSpec(int fishId)
+        {
+            id = 0;
+            name = "기본";
+            pullKg = 1f;        // 기본 줄(1kg)에서 Run(pullForce 0.7) 장력 ≈ 0.7: 이전 동작과 같은 크기
+            speedScale = 1f;
+            endurance = FishEnduranceType.Steady;
+            minPowerScale = 0.2f;
+            fightTime = 25f;
+            missDrainRatio = 0.3f;
+            restRecoverPercent = 2.5f;
+            tensionJitterIntensity = 0.05f;
+            tensionJitterFrequency = 10f;
+            verticalSpeed = 1f;
+            maxDepth = 3f;
+            bottomMargin = 0.2f;
+            surfaceMargin = 0.1f;
+            minSwimDepth = 0.3f;
+            biteClips = new string[] { "Bite" };
+            biteChance = 0.5f;
+            fightClips = new string[] { "Run"/*, "SideRun", "Dive", "HeadShake", "Rest"*/ };
+            fightEndMode = FishPatternEndMode.Loop;
+        }
     }
 }

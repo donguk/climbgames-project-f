@@ -18,7 +18,7 @@ MonoBehaviour:
   speed: 0.3
   pullForce: 0.15
   jitter: 0.5
-  staminaCost: 0.4
+  staminaCost: 0.3
   depthRange: {x: 0.3, y: 0.6}
   weightByStamina:
     serializedVersion: 2

@@ -25,7 +25,7 @@ namespace ClimbGames.ProjectF
                 if (reelingValue > 0f)
                 {
                     // 릴 감기
-                    if (Actor.Line.Reeling(reelingValue * Time.fixedDeltaTime) < 1f)
+                    if (Actor.Line.Reeling(reelingValue * Actor.Rod.RetrieveSpeed * Time.fixedDeltaTime) < 1f)
                         fsm.ChangeState(FishingState.Retrieving);
                 }
 
