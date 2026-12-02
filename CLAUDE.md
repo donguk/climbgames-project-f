@@ -28,8 +28,17 @@
   - 비동기 작업은 `UniTask` 사용
 - Field, Property, Method 순서로 위치
 
+## 작업 기록
+- 코드·데이터를 바꾼 작업을 마무리할 때 `work-logger` 서브 에이전트를 호출한다.
+- 호출 프롬프트에 목표, 한 일, 결정과 이유, 빠지거나 미룬 작업과 이유를 넣는다.
+- 질문 답변·조사만 한 경우는 기록하지 않는다.
+- 작업을 시작할 때 `Docs/Backlog.md` 에 관련 항목이 있으면 참고한다.
+
 ## 폴더 구조 및 설명
 ```text
+Docs/
+├── WorkLog/                        # 작업별 기록 (YYYY-MM-DD-<주제>.md)
+└── Backlog.md                      # 빠지거나 미룬 할 일 목록
 Assets/
 └── ClimbGames/                     
     └── Project F/                  
