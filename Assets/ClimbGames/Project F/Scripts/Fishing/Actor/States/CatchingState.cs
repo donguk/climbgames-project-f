@@ -27,7 +27,7 @@ namespace ClimbGames.ProjectF
                 // 애니메이션 완료
                 Actor.Character.Animator.OnStateExitAsObservable(FishingAnimation.PullOut_Catch, Actor.Character.BodyLayer).Subscribe(_ =>
                 {
-                    Events.Publish(new FishingEvent.OnFishCatched());
+                    Events.Publish(new FishingEvent.OnPullOutEnd());
                 }).AddTo(this);
             }
         }

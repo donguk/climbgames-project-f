@@ -25,7 +25,7 @@ namespace ClimbGames.ProjectF
                 Events.Receive<FishingEvent.OnFishFlee>().Subscribe(_ => fsm.ChangeState(FishingState.Waiting)).AddTo(this);
 
                 // 물고기 잡음
-                Events.Receive<FishingEvent.OnFishSubmit>().Subscribe(_ => fsm.ChangeState(FishingState.Catching)).AddTo(this);
+                Events.Receive<FishingEvent.OnFishCaught>().Subscribe(_ => fsm.ChangeState(FishingState.Catching)).AddTo(this);
             }
 
             protected override void OnExit()

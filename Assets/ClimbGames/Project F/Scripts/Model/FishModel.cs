@@ -49,6 +49,9 @@ namespace ClimbGames.ProjectF
         // 물 저항 계수 (N per (m/s)²): 지속 최대 추진력으로 cruiseSpeed 를 낼 때 저항과 비김 (스태미나와 무관한 몸 모양 값)
         public float DragCoefficient => spec != null ? Mathf.Max(0.01f, spec.thrustKg) * FishingPhysics.KgToNewton / Mathf.Pow(Mathf.Max(0.1f, spec.cruiseSpeed), 2f) : 1f;
 
+        // 몸무게 (kg)
+        public float MassKg => spec != null ? Mathf.Max(0.01f, spec.massKg) : 1f;
+
         // 물속에서 움직일 때의 질량 (kg): 몸무게 + 함께 끌리는 물
         public float EffectiveMass => spec != null ? Mathf.Max(0.01f, spec.massKg) * (1f + FishingPhysics.FishAddedMassRatio) : 1f;
 

@@ -76,7 +76,7 @@ namespace ClimbGames.ProjectF
         {
         }
 
-        public struct OnFishSubmit : IFishingEvent
+        public struct OnFishCaught : IFishingEvent
         {
             public HookedFish hookedFish;
         }
@@ -87,7 +87,7 @@ namespace ClimbGames.ProjectF
             public FishingRod rod;
         }
 
-        public struct OnFishCatched : IFishingEvent
+        public struct OnPullOutEnd : IFishingEvent
         {
         }
     }

@@ -64,7 +64,7 @@ namespace ClimbGames.ProjectF
             btn_reeling.OnPointerDownAsObservable().Subscribe(_ => localPlayer.Model.Input.SetReeling(true)).AddTo(this);
             btn_reeling.OnPointerUpAsObservable().Subscribe(_ => localPlayer.Model.Input.SetReeling(false)).AddTo(this);
 
-            localPlayer.MessageBroker.Receive<FishingEvent.OnFishCatched>().Subscribe(_ => btn_get.gameObject.SetActive(true)).AddTo(this);
+            localPlayer.MessageBroker.Receive<FishingEvent.OnPullOutEnd>().Subscribe(_ => btn_get.gameObject.SetActive(true)).AddTo(this);
             btn_get.OnClickAsObservable().Subscribe(_ => localPlayer.TakeHookedFish()).AddTo(this);
 
             localPlayer.Model.LineLength.Subscribe(_ => txt_line_length.text = $"{_:0.##}m").AddTo(this);

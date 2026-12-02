@@ -529,7 +529,7 @@ namespace ClimbGames.ProjectF
             endPoint.SetTrackingTarget(null);
             hookController = segment.controller;
             segment.controller = fish;
-            fish.BindSegment(segment);
+            fish.BindPoint(endPoint);
             boundFish = fish;
         }
 
@@ -544,7 +544,7 @@ namespace ClimbGames.ProjectF
                 segment.controller = hookController;
 
             if (boundFish != null)
-                boundFish.BindSegment(null);
+                boundFish.BindPoint(null);
             boundFish = null;
             hookController = null;
         }
@@ -566,20 +566,19 @@ namespace ClimbGames.ProjectF
             lineBody.SetTensionRelease(0f);
         }
 
+        // 회수: 줄을 감아 들어 올림
+        // 물고기가 걸려 있으면 줄 끝 질점으로 그대로 둠 → 물 밖으로 나오면 몸무게가 줄 장력·로드 휨으로 이어짐
+        // (묶임은 획득 뒤 Idle 진입(OnCastingTypeChanged)에서 풂)
         protected override void OnPullOut(FishingEvent.OnPullOut param)
         {
-            UnbindFish();
             lineBody.SetWaterContact(false);
             lineBody.SetTensionRelease(0f);
             StopFreeRelease();
             SetLength(1.6f, 1f);
+            endPoint.SetTrackingTarget(null);
 
-            // 물고기가 잡혔다면 연결
-            if (param.hookedFish != null)
-            {
-                param.hookedFish.AttachToLine(endPoint);
-                endPoint.SetTrackingTarget(null);
-            }
+            if (boundFish != null)
+                boundFish.BeginPullOut();
         }
     }
 }

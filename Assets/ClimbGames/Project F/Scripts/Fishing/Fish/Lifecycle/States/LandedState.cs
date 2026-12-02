@@ -13,7 +13,7 @@ namespace ClimbGames.ProjectF
 
             protected override void OnEnter()
             {
-                Events.Publish(new FishingEvent.OnFishSubmit() { hookedFish = Fish.Body });
+                Events.Publish(new FishingEvent.OnFishCaught() { hookedFish = Fish.Body });
             }
         }
     }

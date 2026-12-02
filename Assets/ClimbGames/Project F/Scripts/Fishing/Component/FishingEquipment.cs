@@ -25,7 +25,7 @@ namespace ClimbGames.ProjectF
             messageBroker.Receive<FishingEvent.OnHookGrounded>().Subscribe(_ => OnHookGrounded(_)).AddTo(disposables);
             messageBroker.Receive<FishingEvent.OnFishBite>().Subscribe(_ => OnFishBite(_)).AddTo(disposables);
             messageBroker.Receive<FishingEvent.OnFishFlee>().Subscribe(_ => OnFishFlee(_)).AddTo(disposables);
-            messageBroker.Receive<FishingEvent.OnFishSubmit>().Subscribe(_ => OnFishSubmit(_)).AddTo(disposables);
+            messageBroker.Receive<FishingEvent.OnFishCaught>().Subscribe(_ => OnFishCaught(_)).AddTo(disposables);
             messageBroker.Receive<FishingEvent.OnPullOut>().Subscribe(_ => OnPullOut(_)).AddTo(disposables);
         }
 
@@ -58,7 +58,7 @@ namespace ClimbGames.ProjectF
         {
         }
 
-        protected virtual void OnFishSubmit(FishingEvent.OnFishSubmit param)
+        protected virtual void OnFishCaught(FishingEvent.OnFishCaught param)
         {
         }
 
