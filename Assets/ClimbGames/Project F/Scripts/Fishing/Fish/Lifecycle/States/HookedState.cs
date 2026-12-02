@@ -11,7 +11,7 @@ namespace ClimbGames.ProjectF
             private const float SubmitLineLength = 1f;      // 안전망: 스태미나가 남은 채 발밑까지 끌려온 경우
             private const float LandingDistance = 3f;       // 랜딩 범위: 캐릭터와 물고기의 수평 거리 (m)
             private const float LandingStamina = 0.3f;      // 이 스태미나 이하로 지쳐야 랜딩
-            private const float SettleRestoreGain = 4f;     // 끝난 뒤 줄에 끌려오는 정도
+            private const float MaxEffort = 3f;             // 노력(추진력 / 지속 최대) 상한: 클립 thrustRatio 상한과 같음
 
             private HookedFish hookedFish;
 
@@ -41,12 +41,10 @@ namespace ClimbGames.ProjectF
 
                 // 물고기 생성: 플레이어 반대쪽을 보게
                 hookedFish = Fish.Spawn(Actor.Hook.transform.position);
-                Vector3 away = hookedFish.transform.position - Actor.transform.position;
-                away.y = 0f;
-                if (away.sqrMagnitude > 0.0001f)
-                    hookedFish.transform.rotation = Quaternion.LookRotation(away.normalized, Vector3.up);
+                if ((hookedFish.transform.position - Actor.transform.position).TryFlatNormalize(out Vector3 away, 0.0001f))
+                    hookedFish.transform.rotation = Quaternion.LookRotation(away, Vector3.up);
 
-                hookedFish.SetWater(Spot, spec.Depth, spec.verticalSpeed);
+                hookedFish.SetWater(Spot, spec.Depth);
 
                 Events.Publish(new FishingEvent.OnFishBite()
                 {
@@ -73,14 +71,13 @@ namespace ClimbGames.ProjectF
             {
                 Pattern.Stop();
 
-                // 힘을 빼고 수면 쪽으로, 줄에는 끌려옴 (회수 전까지)
+                // 힘을 빼고 수면 쪽으로: 추진력 0 이라 줄 끝 질점으로 끌려옴 (회수 전까지)
                 if (hookedFish != null)
                 {
                     hookedFish.SetIntent(new FishIntentInfo()
                     {
                         state = FishPatternState.Rest,
                         heading = hookedFish.transform.forward,
-                        restoreGain = SettleRestoreGain,
                     });
                 }
             }
@@ -92,6 +89,8 @@ namespace ClimbGames.ProjectF
                 FishSpec spec = fish.Spec;
 
                 // 스태미나 (0~1): 패턴에 맞게 대응하면 빠르게, 아니면 missDrainRatio 만큼만 소모 (휴식 중 감지 않으면 회복)
+                // 노력: 지금 추진력 / 지금 낼 수 있는 지속 최대 추진력, 유산소(지속, 1 까지)와 무산소(1 초과 순간 질주, AnaerobicCost 배)로 나눔
+                // 클립 staminaCost 는 클립별 예외 배율 (기본 1, 순간 질주 비용은 노력이 이미 반영)
                 // 압박 계수: 줄 장력이 물고기 힘에 비해 약하면(장비 열세, 느슨한 줄) 덜 지침
                 var current = Pattern.CurrentState as FishPatternStateMachine.FightStateBase;
                 var clip = Pattern.Current as FishFightClip;
@@ -107,8 +106,11 @@ namespace ClimbGames.ProjectF
                     {
                         float cost = clip != null ? clip.staminaCost : 1f;
                         float accuracy = countered ? 1f : Mathf.Clamp01(spec.missDrainRatio);
-                        float pressure = EvaluatePressure(tension.LineForce, fish.PullNewton);
-                        fish.DecreaseStamina(cost * accuracy * pressure / Mathf.Max(1f, spec.fightTime) * Time.fixedDeltaTime);
+                        float thrustNewton = fish.ThrustNewton;
+                        float effort = hookedFish != null && thrustNewton > 0.01f ? Mathf.Clamp(hookedFish.CurrentThrust / thrustNewton, 0f, MaxEffort) : 1f;
+                        float work = Mathf.Min(effort, 1f) + FishingPhysics.AnaerobicCost * Mathf.Max(0f, effort - 1f);
+                        float pressure = EvaluatePressure(tension.LineForce, thrustNewton);
+                        fish.DecreaseStamina(cost * work * accuracy * pressure / Mathf.Max(1f, spec.fightTime) * Time.fixedDeltaTime);
                     }
                 }
 
@@ -124,8 +126,7 @@ namespace ClimbGames.ProjectF
                 bool landing = false;
                 if (hookedFish != null && fish.Stamina <= LandingStamina)
                 {
-                    Vector3 offset = hookedFish.transform.position - Actor.transform.position;
-                    offset.y = 0f;
+                    Vector3 offset = (hookedFish.transform.position - Actor.transform.position).Flatten();
                     landing = offset.sqrMagnitude <= LandingDistance * LandingDistance || hookedFish.IsAtShore;
                 }
 
@@ -134,13 +135,13 @@ namespace ClimbGames.ProjectF
             }
 
             // 압박 계수 (0~1): 물고기가 지금 낼 수 있는 힘 대비 줄 장력 비율 r 이 PressureReference 이상이면 1
-            static float EvaluatePressure(float lineForce, float fishPullNewton)
+            static float EvaluatePressure(float lineForce, float fishThrustNewton)
             {
                 // 물고기 힘이 없거나 NaN 이면 압박 판정을 하지 않음
-                if (float.IsFinite(fishPullNewton) == false || fishPullNewton <= 0.01f)
+                if (float.IsFinite(fishThrustNewton) == false || fishThrustNewton <= 0.01f)
                     return 1f;
 
-                float r = Mathf.Max(0f, lineForce) / fishPullNewton;
+                float r = Mathf.Max(0f, lineForce) / fishThrustNewton;
                 float t = Mathf.Min(1f, r / FishingPhysics.PressureReference);
                 return Mathf.Pow(t, FishingPhysics.PressureExponent);
             }

@@ -1,40 +1,30 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace ClimbGames.ProjectF
 {
     public partial class FishPatternStateMachine
     {
         // 파이팅 클립 공통: 바늘을 문 물고기(HookedFish)의 헤엄 의도를 만듦
+        // 의도 = 방향, 원하는 속도, 추진력 상한 (목표 장력은 없음: 장력은 물고기 = 줄 끝 질점인 줄 물리의 결과)
         public abstract class FightStateBase : PatternStateBase
         {
-            private const float MinRestoreSpeed = 0.5f;     // 끌려오는 정도 계산의 최소 속도 (멈춘 물고기도 끌려옴)
-            private const float MinOutward = 0.3f;          // 끌려오는 정도 계산의 최소 바깥 성분
-            private const float MinPullNewton = 0.1f;       // 목표 당김 최소값 (N, 지친 물고기도 줄을 조금은 버팀)
+            private const float MinFlatSqr = 0.0001f;   // 수평 방향을 구할 최소 길이²
 
             protected HookedFish Fish => Machine.fish;
             protected FishFightClip Fight => Clip as FishFightClip;
-            protected float DepthRatio { get; private set; }
+            protected float DepthRatio { get; set; }
+            protected float Progress { get; private set; }     // 클립 진행 0~1
             protected bool IsReeling => Input.IsReeling;
 
             // 플레이어(캐릭터) → 물고기 수평 방향
             protected Vector3 AwayDirection
             {
-                get
-                {
-                    Vector3 away = Fish.transform.position - Actor.transform.position;
-                    away.y = 0f;
-                    return away.sqrMagnitude > 0.0001f ? away.normalized : Vector3.forward;
-                }
+                get => (Fish.transform.position - Actor.transform.position).TryFlatNormalize(out Vector3 away, MinFlatSqr) ? away : Vector3.forward;
             }
 
             protected Vector3 FishForward
             {
-                get
-                {
-                    Vector3 forward = Fish.transform.forward;
-                    forward.y = 0f;
-                    return forward.sqrMagnitude > 0.0001f ? forward.normalized : AwayDirection;
-                }
+                get => Fish.transform.forward.TryFlatNormalize(out Vector3 forward, MinFlatSqr) ? forward : AwayDirection;
             }
 
             public FightStateBase(FishingContext context) : base(context)
@@ -47,10 +37,12 @@ namespace ClimbGames.ProjectF
 
                 Vector2 depthRange = Fight != null ? Fight.depthRange : new Vector2(0.2f, 0.5f);
                 DepthRatio = Mathf.Clamp01(Random.Range(depthRange.x, depthRange.y));
+                Progress = 0f;
             }
 
             protected override bool OnProgress(float t)
             {
+                Progress = Mathf.Clamp01(t);
                 if (Fish != null)
                     Fish.SetIntent(BuildIntent());
 
@@ -60,38 +52,38 @@ namespace ClimbGames.ProjectF
             // 패턴이 원하는 수평 방향 (수역 조향 전)
             protected abstract Vector3 GetDesiredHeading();
 
+            // 위아래 추진 각도 (deg, + 아래): 기본은 클립 값, 하위 상태가 바꿀 수 있음 (Dive 의 bottomHold)
+            protected virtual float GetPitchAngle() => Fight != null ? Fight.pitchAngle : 0f;
+
             // 플레이어가 이 패턴에 맞게 대응하고 있는지
             public abstract bool IsCountered();
 
             FishIntentInfo BuildIntent()
             {
-                FishSpec spec = Spec;
-                FishDepthSetting depth = spec.Depth;
+                FishDepthSetting depth = Spec.Depth;
                 FishFightClip clip = Fight;
 
-                // 표 값(배율)은 인스펙터 범위를 거치지 않으므로 음수를 막음
-                float speed = (clip != null ? clip.speed : 0f) * Mathf.Max(0f, spec.speedScale) * Model.SpeedScale;
-                // 목표 당김(N) = 클립 비율 × 물고기 최대 당김(kg → N) × 스태미나 배율. 줄 강도와 무관해서 줄보다 센 물고기는 끊을 수 있음
-                float pullNewton = Mathf.Max(MinPullNewton, (clip != null ? clip.pullForce : 0.5f) * Model.PullNewton);
+                // 표 값(배율)은 인스펙터 범위를 거치지 않으므로 음수·NaN 을 막음
+                float speedRatio = clip != null ? MathUtility.NonNegative(clip.speedRatio) : 0.5f;
+                float thrustRatio = clip != null ? MathUtility.NonNegative(clip.thrustRatio) : 0.5f;
+                float thrustCurve = clip != null ? clip.EvaluateThrust(Progress) : 1f;
 
-                float lookAhead = Mathf.Max(0.5f, speed * 0.5f);
-                Vector3 away = AwayDirection;
-                Vector3 heading = Spot.SteerInWater(Fish.transform.position, GetDesiredHeading(), lookAhead, away, depth);
+                // 원하는 속도 = cruiseSpeed 비율, 추진력 상한 = 지속 최대 추진력 × 클립 비율 × 진행 커브 (모두 스태미나 배율 포함)
+                float desiredSpeed = speedRatio * Model.CruiseSpeed;
+                float maxThrust = thrustRatio * Model.ThrustNewton * thrustCurve;
 
-                // 장력이 pullNewton 이 되도록: 바깥으로 멀어지는 속도 = 줄 힘(N) · gain
-                // (옆으로 달릴 때도 버티도록 바깥 성분은 최소 MinOutward 로 봄)
-                float outward = Mathf.Max(MinOutward, Vector3.Dot(heading, away));
-                float restoreGain = Mathf.Max(MinRestoreSpeed, speed * outward) / pullNewton;
+                float lookAhead = Mathf.Max(0.5f, desiredSpeed * 0.5f);
+                Vector3 heading = Spot.SteerInWater(Fish.transform.position, GetDesiredHeading(), lookAhead, AwayDirection, depth);
 
                 return new FishIntentInfo()
                 {
                     state = State,
                     heading = heading,
-                    swimSpeed = speed,
+                    desiredSpeed = desiredSpeed,
+                    maxThrust = maxThrust,
                     depthRatio = DepthRatio,
-                    pullForce = pullNewton,
-                    restoreGain = restoreGain,
-                    jitter = clip != null ? clip.jitter : 1f,
+                    pitchAngle = GetPitchAngle(),
+                    tailBeatScale = clip != null ? MathUtility.NonNegative(clip.tailBeatScale) : 1f,
                 };
             }
 

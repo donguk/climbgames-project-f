@@ -63,7 +63,7 @@ namespace ClimbGames.ProjectF
         // 줄 강도 (kg): 노브가 이 값 이상이면 경고
         public void SetDragWarning(float kg)
         {
-            dragWarningKg = float.IsFinite(kg) && kg > 0f ? kg : float.MaxValue;
+            dragWarningKg = MathUtility.PositiveOr(kg, float.MaxValue);
         }
 
         public void SetLineLength(float value)

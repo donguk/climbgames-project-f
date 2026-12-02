@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -190,6 +190,18 @@ namespace ClimbGames.ProjectF
         public float TipTension => tipTensionAverage;
         private float tipTensionAverage;
 
+        // 팁 구간(0) 장력의 마지막 Step 서브스텝 중 최대값 (N): 짧게 튀는 충격까지 잡음 (끊김 판정)
+        public float TipTensionPeak => tipTensionPeak;
+        private float tipTensionPeak;
+
+        // 장력 한계 풀림: 팁 구간 장력이 이 힘(N)을 넘으면 넘은 만큼 팁에서 줄이 풀림 (릴 드랙이 씀, 0 이하면 끔)
+        private float releaseTension;
+
+        public void SetTensionRelease(float maxTension)
+        {
+            releaseTension = MathUtility.PositiveOr(maxTension, 0f);
+        }
+
         // 로드 팁 스프링: 켜면 팁은 고정점이 아니라, Step 의 tipPosition(앵커: 정적 휨만 반영한 목표 팁)에 스프링으로 묶인 질점
         // 줄 길이 제약과 같은 반복 안에서 같이 풀어서, 줄 장력과 로드 휨이 지연 없이 평형을 찾음
         // 힘(처짐 d) = F0 · −ln(1 − d / maxDistance): 처음엔 무르고 maxDistance 에 가까울수록 단단해짐 (referenceForce 에서 referenceDistance)
@@ -277,7 +289,7 @@ namespace ClimbGames.ProjectF
             hasWaterContact = isEnabled;
         }
 
-        // 이번 Step 에서 당겨져 풀린 줄 길이 (SetFreeRelease 가 켜져 있을 때)
+        // 이번 Step 에서 풀린 줄 길이 (SetFreeRelease 또는 SetTensionRelease 로)
         public float ReleasedLength { get; private set; }
 
         // 팁 ~ segment 사이가 당기는 만큼 풀림 (null 이면 끔)
@@ -308,6 +320,29 @@ namespace ClimbGames.ProjectF
             releaseAllowance = Mathf.Min(releaseAllowance, stretch);
             if (stretch > releaseAllowance + 0.000001f)
                 ReleasedLength += RelaxStretch(releaseSegment, (stretch - releaseAllowance) / stretch);
+        }
+
+        // 장력 한계 풀림 (서브스텝마다 길이 제약을 푼 뒤): 팁 구간 장력 T = stiffness · (거리 − 길이) / 길이 가 한계를 넘으면
+        // 길이 = 거리 / (1 + 한계 / stiffness) 가 되게 팁 높이를 올려 그 구간만 늘림 (팁에서 줄이 풀림, 다음 Step 의 NormalizeSegments 가 줄 점을 채움)
+        // 줄을 늘리는 쪽이라 튀지 않음 (RelaxStretch 와 같은 이유), 이번 서브스텝 장력은 한계로 봄
+        void ApplyTensionRelease(float stiffness)
+        {
+            if (releaseTension <= 0f || SpanCount <= 0 || tensions[0] <= releaseTension)
+                return;
+
+            float distance = (segments[0].position - segments[1].position).magnitude;
+            float restLength = GetSpanLength(0);
+            if (float.IsFinite(distance) == false || distance <= restLength)
+                return;
+
+            float target = distance / (1f + releaseTension / Mathf.Max(0.0001f, stiffness));
+            float release = target - restLength;
+            if (float.IsFinite(release) == false || release <= 0f)
+                return;
+
+            segments[0].height += release;
+            ReleasedLength += release;
+            tensions[0] = releaseTension;
         }
 
         // 팁 ~ segment 구간들의 늘어난 길이 합 (m, 높이는 바꾸지 않음)
@@ -524,10 +559,8 @@ namespace ClimbGames.ProjectF
         // 줄 굵기(m)와 1m 질량(kg/m): 장비 데이터로 덮어씀. 줄 점 질량은 다음 Step 의 ResetLineProperties 에서 반영
         public void SetLineProperties(float diameter, float density)
         {
-            if (float.IsFinite(diameter) && diameter > 0f)
-                lineDiameter = diameter;
-            if (float.IsFinite(density) && density > 0f)
-                lineDensity = density;
+            lineDiameter = MathUtility.PositiveOr(diameter, lineDiameter);
+            lineDensity = MathUtility.PositiveOr(density, lineDensity);
         }
 
         // stiffness: 줄을 1 배 늘리는 데 드는 힘 (N)
@@ -587,6 +620,7 @@ namespace ClimbGames.ProjectF
             float subDeltaTime = deltaTime / stepCount;
             tipSubDeltaTime = subDeltaTime;
             float tipTensionSum = 0f;
+            tipTensionPeak = 0f;
             for (int s = 0; s < stepCount; ++s)
             {
                 float t = (s + 1f) / stepCount;
@@ -623,6 +657,13 @@ namespace ClimbGames.ProjectF
                     if (tension > upper.LowerTension)
                         upper.lowerForce = down * tension;
                 }
+
+                // 최대값은 한계 풀림 전 장력으로: 릴 드랙이 미끄러지기 전 순간 충격(급전환·박동)이 줄 강도를 넘는 것도 잡음
+                if (SpanCount > 0)
+                    tipTensionPeak = Mathf.Max(tipTensionPeak, tensions[0]);
+
+                // 장력 한계 풀림 (릴 드랙): 팁 구간 장력이 한계를 넘으면 그 구간을 늘려 한계 장력이 되게 함 (줄이 풀려 나감)
+                ApplyTensionRelease(stiffness);
 
                 if (SpanCount > 0)
                     tipTensionSum += tensions[0];

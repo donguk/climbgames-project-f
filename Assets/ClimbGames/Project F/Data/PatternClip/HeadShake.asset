@@ -13,13 +13,38 @@ MonoBehaviour:
   m_Name: HeadShake
   m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.HeadShakeClip
   duration:
-    min: 0.8
-    max: 1.5
-  speed: 0.3
-  pullForce: 0.5
-  jitter: 4
-  staminaCost: 0.8
-  depthRange: {x: 0, y: 0.2}
+    min: 1
+    max: 2
+  speedRatio: 0.1
+  thrustRatio: 1.5
+  thrustCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 69
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: -0
+      outSlope: 0
+      tangentMode: 69
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  tailBeatScale: 2
+  pitchAngle: 0
+  staminaCost: 1
+  depthRange: {x: 0, y: 0.15}
   weightByStamina:
     serializedVersion: 2
     m_Curve:
@@ -44,3 +69,5 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
+  shakeAngle: 50
+  shakeHz: 2.5

@@ -61,6 +61,8 @@ namespace ClimbGames.ProjectF
         private Transform rodTip;
         private IRodTip rodTipSpring;
         private Transform hook;
+        private HookedFish boundFish;                   // 줄 끝 질점으로 묶인 물고기 (파이팅 중)
+        private ISegmentController hookController;      // 물고기를 묶기 전 바늘 점을 다루던 장비 (풀 때 되돌림)
         private float lengthSpeed = float.PositiveInfinity;   // 줄 길이를 목표(totalLength)로 맞추는 속도 (m/s), SetLength 의 duration 으로 정함
 
         public float TotalLength => totalLength;
@@ -80,18 +82,10 @@ namespace ClimbGames.ProjectF
             if (gear == null)
                 return;
 
-            // 표 값이 NaN 이면 Mathf.Max 로 걸러지지 않으므로 그 값만 건너뜀 (직렬화 기본값 유지)
-            float gearBreakForce = gear.BreakForce;
-            if (float.IsFinite(gearBreakForce))
-                breakForce = Mathf.Max(0.1f, gearBreakForce);
-
-            float gearBreakTime = gear.BreakTime;
-            if (float.IsFinite(gearBreakTime))
-                breakTime = Mathf.Max(0.1f, gearBreakTime);
-
-            float lineStiffness = gear.LineStiffness;
-            if (float.IsFinite(lineStiffness) && lineStiffness > 0f)
-                stiffness = lineStiffness;
+            // 표 값이 NaN 이면 그 값만 건너뜀 (직렬화 기본값 유지)
+            breakForce = MathUtility.ClampFinite(gear.BreakForce, 0.1f, float.MaxValue, breakForce);
+            breakTime = MathUtility.ClampFinite(gear.BreakTime, 0.1f, float.MaxValue, breakTime);
+            stiffness = MathUtility.PositiveOr(gear.LineStiffness, stiffness);
 
             lineBody.SetLineProperties(gear.LineDiameter, gear.LineDensity);
         }
@@ -165,6 +159,10 @@ namespace ClimbGames.ProjectF
         // FishingActorMachine.OnFixedUpdate 에서 호출
         public void UpdateLine(float deltaTime)
         {
+            // 묶인 물고기가 도망·회수 이벤트 없이 파괴됐으면 (씬 정리 등) 바늘 점을 바늘에 되돌림 (파괴된 controller 를 부르지 않게)
+            if (ReferenceEquals(boundFish, null) == false && boundFish == null)
+                UnbindFish();
+
             // 착수 뒤 풀림 시간이 끝나면 줄 풀림을 멈춤
             if (releaseTimer >= 0f)
             {
@@ -399,8 +397,10 @@ namespace ClimbGames.ProjectF
             if (showDebug == false)
                 return;
 
-            GUI.Label(new Rect(10f, 10f, 400f, 60f),
-                $"Line: {lineBody.Length:F2} m, Segments: {lineBody.Segments.Count}\nTip Tension: {lineBody.GetTension(0):F3} N");
+            GUI.Label(new Rect(10f, 10f, 600f, 80f),
+                $"Line: {lineBody.Length:F2} m, Segments: {lineBody.Segments.Count}\n" +
+                $"Tip Tension: {lineBody.TipTension:F2} N (peak {lineBody.TipTensionPeak / FishingPhysics.KgToNewton:F2} kg), Released: {lineBody.ReleasedLength * 1000f:F1} mm" +
+                (boundFish != null ? $"\nFish thrust: {boundFish.CurrentThrust / FishingPhysics.KgToNewton:F2} kg, speed: {boundFish.Velocity.magnitude:F2} m/s" : ""));
         }
 #endif
 
@@ -461,6 +461,8 @@ namespace ClimbGames.ProjectF
         // Idle 진입 때 (처음, 회수 후 복귀 포함): 채비를 손에 든 상태로 되돌림
         protected override void OnCastingTypeChanged(FishingEvent.OnCastingTypeChanged param)
         {
+            UnbindFish();
+            lineBody.SetTensionRelease(0f);
             endPoint.SetTrackingTarget(null);
             lineBody.SetWaterContact(false);
             StopFreeRelease();
@@ -515,10 +517,41 @@ namespace ClimbGames.ProjectF
             StopFreeRelease();
         }
 
+        // 바늘 점에 물고기를 줄 끝 질점으로 묶음: 바늘 점은 자유 점, 질량·추진력·물 저항은 물고기가 넣음 (장력은 줄 물리의 결과)
+        void BindFish(HookedFish fish)
+        {
+            UnbindFish();
+
+            var segment = endPoint.Segment;
+            if (fish == null || segment == null)
+                return;
+
+            endPoint.SetTrackingTarget(null);
+            hookController = segment.controller;
+            segment.controller = fish;
+            fish.BindSegment(segment);
+            boundFish = fish;
+        }
+
+        // 물고기를 줄에서 풂: 바늘 점은 다시 바늘(장비)이 다룸
+        void UnbindFish()
+        {
+            if (ReferenceEquals(boundFish, null))
+                return;
+
+            var segment = endPoint.Segment;
+            if (segment != null && ReferenceEquals(segment.controller, (object)boundFish))
+                segment.controller = hookController;
+
+            if (boundFish != null)
+                boundFish.BindSegment(null);
+            boundFish = null;
+            hookController = null;
+        }
+
         protected override void OnFishBite(FishingEvent.OnFishBite param)
         {
-            // 물고기 추적
-            endPoint.SetTrackingTarget(param.hookedFish.transform);
+            BindFish(param.hookedFish);
             StopFreeRelease();
 
             // 물고기를 향해 물속으로 들어가는 줄은 수면에 걸리지 않음
@@ -527,14 +560,17 @@ namespace ClimbGames.ProjectF
 
         protected override void OnFishFlee(FishingEvent.OnFishFlee param)
         {
-            // 추적 끊기
+            UnbindFish();
             endPoint.SetTrackingTarget(null);
             lineBody.SetWaterContact(true);
+            lineBody.SetTensionRelease(0f);
         }
 
         protected override void OnPullOut(FishingEvent.OnPullOut param)
         {
+            UnbindFish();
             lineBody.SetWaterContact(false);
+            lineBody.SetTensionRelease(0f);
             StopFreeRelease();
             SetLength(1.6f, 1f);
 

@@ -3,6 +3,7 @@
 namespace ClimbGames.ProjectF
 {
     // 파이팅 상태가 HookedFish 에 전달하는 물고기의 의도
+    // 물고기는 목표 장력이 없음: 방향·원하는 속도·추진력 상한만 정하고, 줄 장력은 줄 물리의 결과
     public struct FishIntentInfo
     {
         public FishPatternState state;
@@ -13,9 +14,14 @@ namespace ClimbGames.ProjectF
         public Vector3 heading;
 
         /// <summary>
-        /// 헤엄 속도 (m/s)
+        /// 원하는 속도 (m/s): 줄에 붙잡혀 이 속도가 안 나오면 추진력 상한까지 밂
         /// </summary>
-        public float swimSpeed;
+        public float desiredSpeed;
+
+        /// <summary>
+        /// 추진력 상한 (N)
+        /// </summary>
+        public float maxThrust;
 
         /// <summary>
         /// 목표 깊이 비율 (0 = 수면 바로 아래, 1 = 바닥 / 최대 깊이)
@@ -23,18 +29,13 @@ namespace ClimbGames.ProjectF
         public float depthRatio;
 
         /// <summary>
-        /// 목표 당김 (N): 똑바로 도망칠 때 유지되는 줄 장력
+        /// 위아래 추진 각도 (deg, + 아래)
         /// </summary>
-        public float pullForce;
+        public float pitchAngle;
 
         /// <summary>
-        /// 줄에 끌려오는 정도: 줄 힘 1N 당 끌려오는 속도 (m/s per N)
+        /// 꼬리 박동 진폭 배율
         /// </summary>
-        public float restoreGain;
-
-        /// <summary>
-        /// 장력 노이즈 배율
-        /// </summary>
-        public float jitter;
+        public float tailBeatScale;
     }
 }

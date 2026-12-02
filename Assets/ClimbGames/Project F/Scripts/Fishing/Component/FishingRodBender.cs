@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace ClimbGames.ProjectF
 {
@@ -229,8 +229,7 @@ namespace ClimbGames.ProjectF
         /// <summary>로드 파워: referenceForce(N) 하중일 때 referenceBendAngle(deg) 만큼 휨 (장비 데이터로 덮어씀)</summary>
         public void SetPower(float referenceForce, float referenceBendAngle)
         {
-            if (float.IsFinite(referenceForce) && referenceForce > 0f)
-                referenceTension = referenceForce;
+            referenceTension = MathUtility.PositiveOr(referenceForce, referenceTension);
             if (float.IsFinite(referenceBendAngle))
                 this.referenceBendAngle = Mathf.Clamp(referenceBendAngle, 0.5f, maxBendAngle * 0.95f);
         }
@@ -259,7 +258,7 @@ namespace ClimbGames.ProjectF
 
         public void SetLineDirection(Vector3 direction)
         {
-            lineDirection = float.IsFinite(direction.x) && float.IsFinite(direction.y) && float.IsFinite(direction.z) ? direction : Vector3.zero;
+            lineDirection = direction.IsFinite() ? direction : Vector3.zero;
         }
 
         // ① 정적 휨 각도: 로드 자중 + Fighting 게임 텐션 (그립 로컬 x·z, deg) — 줄·관성으로 지금 휜 각도는 쓰지 않음

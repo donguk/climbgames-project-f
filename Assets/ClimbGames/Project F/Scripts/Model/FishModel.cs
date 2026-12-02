@@ -10,7 +10,7 @@ namespace ClimbGames.ProjectF
     // - 매 프레임 바뀌는 값(스태미나)은 plain: UI 는 Update 에서 읽음
     public class FishModel
     {
-        private const float PullExponent = 1.5f;    // 지치면 속도보다 버티는 힘이 더 빨리 줄어듦
+        private const float ThrustExponent = 1.5f;  // 지치면 속도보다 추진력이 더 빨리 줄어듦
 
         private FishSpec spec;
         private float stamina;                  // 0~1
@@ -24,8 +24,8 @@ namespace ClimbGames.ProjectF
         public ReadOnlyReactiveProperty<bool> IsHooked => isHooked;
         public ReadOnlyReactiveProperty<FishPatternState> PatternType => patternType;
 
-        // 스태미나에 따른 속도 배율 (minPowerScale ~ 1, 지구력 타입별 모양)
-        public float SpeedScale
+        // 스태미나에 따른 힘 배율 (minPowerScale ~ 1, 지구력 타입별 모양): 원하는 속도·추진력의 공통 바탕
+        public float PowerScale
         {
             get
             {
@@ -37,11 +37,23 @@ namespace ClimbGames.ProjectF
             }
         }
 
-        // 스태미나에 따른 당기는 힘 배율
-        public float PullScale => Mathf.Pow(SpeedScale, PullExponent);
+        // 스태미나에 따른 추진력 배율 (지치면 속도보다 힘이 더 빨리 줄어듦)
+        public float ThrustScale => Mathf.Pow(PowerScale, ThrustExponent);
 
-        // 지금 낼 수 있는 최대 당김 (N): 최대 당김(kg) × 스태미나 배율
-        public float PullNewton => spec != null ? Mathf.Max(0f, spec.pullKg) * FishingPhysics.KgToNewton * PullScale : 0f;
+        // 지금 낼 수 있는 지속 최대 추진력 (N): thrustKg × 스태미나 배율 (클립 thrustRatio 를 곱해 패턴별 상한)
+        public float ThrustNewton => spec != null ? Mathf.Max(0.01f, spec.thrustKg) * FishingPhysics.KgToNewton * ThrustScale : 0f;
+
+        // 지금 지속 최대 속도 (m/s): cruiseSpeed × 스태미나 배율 (클립 speedRatio 를 곱해 원하는 속도)
+        public float CruiseSpeed => spec != null ? Mathf.Max(0.1f, spec.cruiseSpeed) * PowerScale : 0f;
+
+        // 물 저항 계수 (N per (m/s)²): 지속 최대 추진력으로 cruiseSpeed 를 낼 때 저항과 비김 (스태미나와 무관한 몸 모양 값)
+        public float DragCoefficient => spec != null ? Mathf.Max(0.01f, spec.thrustKg) * FishingPhysics.KgToNewton / Mathf.Pow(Mathf.Max(0.1f, spec.cruiseSpeed), 2f) : 1f;
+
+        // 물속에서 움직일 때의 질량 (kg): 몸무게 + 함께 끌리는 물
+        public float EffectiveMass => spec != null ? Mathf.Max(0.01f, spec.massKg) * (1f + FishingPhysics.FishAddedMassRatio) : 1f;
+
+        // 방향 전환 속도 (deg/s)
+        public float TurnRate => spec != null ? Mathf.Max(1f, spec.turnRate) : 180f;
 
         // 물고기 결정: 기본 데이터를 채움 (엑셀이 생기면 표에서 spec 을 받아 오게만 바꿈)
         public void Initialize(int fishId)
@@ -83,15 +95,15 @@ namespace ClimbGames.ProjectF
                 stamina = Mathf.Clamp01(stamina + value);
         }
 
-        // 장력 노이즈 (N): 물고기 최대 당김 × (-intensity ~ +intensity), 지치면 약해짐. 패턴별 jitter 는 호출하는 쪽에서 곱함
-        public float GetTensionNoise(float time)
+        // 꼬리 박동 배율: 1 ± tailBeatAmp × scale (추진력에 곱함 → 장력 떨림이 줄 물리로 나옴)
+        public float GetTailBeat(float time, float scale)
         {
             if (spec == null)
-                return 0f;
+                return 1f;
 
-            float currentJitter = Mathf.Max(0.01f, spec.tensionJitterIntensity * SpeedScale);
-            float noise = (Mathf.PerlinNoise(time * spec.tensionJitterFrequency + noiseSeed, 0f) * 2f) - 1f;
-            return noise * currentJitter * Mathf.Max(0f, spec.pullKg) * FishingPhysics.KgToNewton;
+            float amp = Mathf.Clamp01(spec.tailBeatAmp) * Mathf.Max(0f, scale);
+            float hz = Mathf.Max(0f, spec.tailBeatHz);
+            return Mathf.Max(0f, 1f + amp * Mathf.Sin((time * hz + noiseSeed) * Mathf.PI * 2f));
         }
 
         // 지구력 타입별 힘 곡선 f(stamina), 0~1
@@ -101,12 +113,9 @@ namespace ClimbGames.ProjectF
             switch (type)
             {
                 case FishEnduranceType.Stubborn:
-                    {
-                        float t = 1f - s;
-                        return 1f - t * t * t;
-                    }
+                    return Easing.OutCubic(s);      // 끝까지 버티다 막판에 꺾임
                 case FishEnduranceType.Sprinter:
-                    return s * s * s;
+                    return Easing.InCubic(s);       // 초반에 강하고 금방 빠짐
                 default:
                     return s;
             }

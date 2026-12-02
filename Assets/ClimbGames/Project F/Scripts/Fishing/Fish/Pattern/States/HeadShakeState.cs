@@ -4,15 +4,14 @@ namespace ClimbGames.ProjectF
 {
     public partial class FishPatternStateMachine
     {
-        // 머리 흔들기: 수면 근처 제자리에서 좌우로 (장력 노이즈는 jitter 로 크게)
+        // 머리 흔들기: 수면 근처 제자리에서 좌우로 (장력 떨림은 꼬리 박동 tailBeatScale 과 급한 방향 전환으로)
         public class HeadShakeState : FightStateBase
         {
-            private const float ShakeAngle = 60f;
-            private const float ShakeFrequency = 2.5f;
             private float elapsed;
             private float phase;
 
             protected override FishPatternState State => FishPatternState.HeadShake;
+            FishHeadShakeClip Data => Clip as FishHeadShakeClip;
 
             public HeadShakeState(FishingContext context) : base(context)
             {
@@ -29,7 +28,9 @@ namespace ClimbGames.ProjectF
             protected override Vector3 GetDesiredHeading()
             {
                 elapsed += Time.fixedDeltaTime;
-                float angle = Mathf.Sin(elapsed * ShakeFrequency * Mathf.PI * 2f + phase) * ShakeAngle;
+                float shakeAngle = Data != null ? Data.shakeAngle : 50f;
+                float shakeHz = Data != null ? Data.shakeHz : 2.5f;
+                float angle = Mathf.Sin(elapsed * shakeHz * Mathf.PI * 2f + phase) * shakeAngle;
                 return Quaternion.AngleAxis(angle, Vector3.up) * AwayDirection;
             }
 

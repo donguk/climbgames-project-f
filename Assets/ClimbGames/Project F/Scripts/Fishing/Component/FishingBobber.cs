@@ -151,8 +151,7 @@ namespace ClimbGames.ProjectF
                 holdPosition = segment.previous;
             }
 
-            Vector3 move = segment.position - segment.previous;
-            move.y = 0f;
+            Vector3 move = (segment.position - segment.previous).Flatten();
             float limit = waterHold * deltaTime * deltaTime;
             float distance = move.magnitude;
             if (distance > limit)
@@ -187,20 +186,17 @@ namespace ClimbGames.ProjectF
         void SimulateRotation(float deltaTime)
         {
             var point = BodyPoint;
-            Vector3 lineForce = point != null ? point.upperForce + point.lowerForce : Vector3.zero;
-            lineForce.y = 0f;
+            Vector3 lineForce = point != null ? (point.upperForce + point.lowerForce).Flatten() : Vector3.zero;
             float lineForceHorizontal = lineForce.magnitude;
 
             // 줄 힘이 기울기 시작 장력을 넘으면 그 방향, 아니면 위쪽 줄 방향 (줄이 거의 수직이면 이전 방향 유지)
-            Vector3 direction = lineForceHorizontal > tiltShakeTension ? lineForce : LinePoint.LineDirection;
-            direction.y = 0f;
-            if (direction.sqrMagnitude > 1e-6f)
-                tiltDirection = Vector3.Slerp(tiltDirection, direction.normalized, tiltTurnSpeed * deltaTime).normalized;
+            Vector3 lineDirection = lineForceHorizontal > tiltShakeTension ? lineForce : LinePoint.LineDirection;
+            if (lineDirection.TryFlatNormalize(out Vector3 direction))
+                tiltDirection = Vector3.Slerp(tiltDirection, direction, tiltTurnSpeed * deltaTime).normalized;
 
             // 움직임: 찌 점의 수평 속도 (끌려오거나 미끄러질 때)
             Vector3 position = LinePoint.transform.position;
-            Vector3 move = position - lastPointPosition;
-            move.y = 0f;
+            Vector3 move = (position - lastPointPosition).Flatten();
             lastPointPosition = position;
             float moveAngle = maxTiltAngle * (1f - Mathf.Exp(-(move.magnitude / deltaTime) / tiltMoveSpeed));
 
@@ -239,9 +235,8 @@ namespace ClimbGames.ProjectF
             // 물에 떨어질 때의 기울기에서 이어서 시작함 (장력이 없으면 tiltRecoverSpeed 로 천천히 섬)
             Vector3 up = transform.up;
             tiltAngle = Vector3.Angle(Vector3.up, up);
-            up.y = 0f;
-            if (up.sqrMagnitude > 1e-6f)
-                tiltDirection = up.normalized;
+            if (up.TryFlatNormalize(out Vector3 upDirection))
+                tiltDirection = upDirection;
 
             // 착수 첫 프레임에 움직임 속도가 튀지 않게
             lastPointPosition = point.transform.position;

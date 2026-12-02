@@ -4,11 +4,10 @@ namespace ClimbGames.ProjectF
 {
     public partial class FishPatternStateMachine
     {
-        // 측면 질주: 줄(플레이어 → 물고기) 방향에 수직으로, 플레이어를 중심으로 호를 그림
+        // 측면 질주: 줄(플레이어 → 물고기) 방향 기준 sideAngle 로 (90 = 수직, 플레이어를 중심으로 호를 그림)
         public class SideRunState : FightStateBase
         {
-            private const float AwayBlend = 0.2f;   // 살짝 바깥으로 벌어지며 달림
-            private float side;                     // +1: 오른쪽, -1: 왼쪽 (위에서 볼 때)
+            private float side;                    // +1: 오른쪽, -1: 왼쪽 (위에서 볼 때)
             private Vector3 rodStartForward;        // 패턴 시작 때 로드 방향 (가만히 있으면 대응으로 치지 않음)
 
             protected override FishPatternState State => FishPatternState.SideRun;
@@ -39,17 +38,15 @@ namespace ClimbGames.ProjectF
             {
                 get
                 {
-                    Vector3 forward = Actor.Rod.transform.forward;
-                    forward.y = 0f;
-                    return forward.sqrMagnitude > 0.0001f ? forward.normalized : Vector3.zero;
+                    return Actor.Rod.transform.forward.TryFlatNormalize(out Vector3 forward, 0.0001f) ? forward : Vector3.zero;
                 }
             }
 
             protected override Vector3 GetDesiredHeading()
             {
-                Vector3 away = AwayDirection;
-                Vector3 right = Vector3.Cross(Vector3.up, away);
-                return (right * side + away * AwayBlend).normalized;
+                // 바깥 방향에서 side 쪽으로 sideAngle 만큼 돌린 방향
+                float angle = Data != null ? Data.sideAngle : 90f;
+                return Quaternion.AngleAxis(angle * side, Vector3.up) * AwayDirection;
             }
 
             // 정답: 패턴 시작 때보다 로드를 물고기가 달리는 반대쪽으로 틂

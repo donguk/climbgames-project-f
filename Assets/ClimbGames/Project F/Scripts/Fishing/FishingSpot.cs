@@ -60,6 +60,7 @@ namespace ClimbGames.ProjectF
         private const int MaxFreeDistanceSteps = 64;
         private const float SteerAngleStep = 15f;
         private const int MaxSteerTries = 12;
+        private const float MinFlatSqr = 0.0001f;  // 수평 방향을 구할 최소 길이²
 
         // 어느 한 원 안이라도 들어 있는지 (수평)
         public bool IsInsideAreas(Vector3 position, float margin = 0f)
@@ -103,9 +104,7 @@ namespace ClimbGames.ProjectF
                 if (waterAreas[i].Contains(position))
                     return waterAreas[i].Center.y;
 
-                Vector3 offset = waterAreas[i].Center - position;
-                offset.y = 0f;
-                float dist = offset.magnitude - waterAreas[i].Radius;
+                float dist = (waterAreas[i].Center - position).Flatten().magnitude - waterAreas[i].Radius;
                 if (dist < shortestDist)
                 {
                     nearest = waterAreas[i];
@@ -141,11 +140,9 @@ namespace ClimbGames.ProjectF
         // dir(수평) 으로 나아갈 때 수역을 벗어나기까지 거리 (떨어진 원으로는 건너뛰지 않음)
         public float GetFreeDistance(Vector3 position, Vector3 direction, float maxDistance, in FishDepthSetting depth)
         {
-            direction.y = 0f;
-            if (direction.sqrMagnitude < 0.0001f || maxDistance <= 0f)
+            if (maxDistance <= 0f || direction.TryFlatNormalize(out direction, MinFlatSqr) == false)
                 return 0f;
 
-            direction.Normalize();
             int steps = Mathf.Min(MaxFreeDistanceSteps, Mathf.CeilToInt(maxDistance / FreeDistanceStep));
             for (int i = 1; i <= steps; ++i)
             {
@@ -159,11 +156,9 @@ namespace ClimbGames.ProjectF
         // 앞(lookAhead)이 수역 밖이면, awayDir(플레이어 반대) 쪽부터 번갈아 돌려 들어갈 수 있는 방향을 찾음
         public Vector3 SteerInWater(Vector3 position, Vector3 heading, float lookAhead, Vector3 awayDir, in FishDepthSetting depth)
         {
-            heading.y = 0f;
-            awayDir.y = 0f;
-            if (heading.sqrMagnitude < 0.0001f)
-                heading = awayDir.sqrMagnitude > 0.0001f ? awayDir : Vector3.forward;
-            heading.Normalize();
+            awayDir = awayDir.Flatten();
+            if (heading.TryFlatNormalize(out heading, MinFlatSqr) == false)
+                heading = awayDir.TryFlatNormalize(out Vector3 away, MinFlatSqr) ? away : Vector3.forward;
 
             if (IsInWater(position + heading * lookAhead, depth))
                 return heading;
@@ -184,8 +179,7 @@ namespace ClimbGames.ProjectF
 
             // 못 찾으면: 원 밖이면 원 쪽으로, 안이면 플레이어 쪽(줄 방향)으로
             Vector3 fallback = IsInsideAreas(position) ? -awayDir : ClampInAreas(position) - position;
-            fallback.y = 0f;
-            return fallback.sqrMagnitude > 0.0001f ? fallback.normalized : heading;
+            return fallback.TryFlatNormalize(out Vector3 back, MinFlatSqr) ? back : heading;
         }
     }
 }

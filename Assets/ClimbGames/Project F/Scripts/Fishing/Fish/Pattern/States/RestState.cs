@@ -25,14 +25,11 @@ namespace ClimbGames.ProjectF
                     return true;
 
                 // 강하게 당기면 휴식을 일찍 끝냄 (다른 타입 클립으로, 없으면 휴식 유지 → false)
-                // 기준은 줄 강도가 아니라 물고기 최대 당김: 굵은 줄로 바꿔도 같은 힘에서 탈출
-                float breakOut = Data != null ? Data.breakOutTension : 0.9f;
-                // 줄보다 센 물고기는 기준이 줄 강도를 넘어 탈출하지 못하므로 끊김 직전(0.95)까지로 제한
-                float breakForce = Actor.Line.BreakForce;
-                float lineForce = Tension.LineForce;
-                float maxPull = Mathf.Max(0f, Spec.pullKg) * FishingPhysics.KgToNewton;
-                float threshold = Mathf.Min(breakOut * maxPull, breakForce * 0.95f);
-                return lineForce > threshold && Pattern.BreakOut();
+                // 기준은 줄 강도가 아니라 물고기 지속 최대 추진력: 굵은 줄로 바꿔도 같은 힘에서 탈출
+                float breakOut = Data != null ? Mathf.Max(0f, Data.breakOutRatio) : 1.2f;
+                // 줄보다 센 물고기는 기준이 줄 강도를 넘어 탈출하지 못하므로 줄 강도 직전(0.95)까지로 제한
+                float threshold = Mathf.Min(breakOut * Model.ThrustNewton, Actor.Line.BreakForce * 0.95f);
+                return Tension.LineForce > threshold && Pattern.BreakOut();
             }
         }
     }

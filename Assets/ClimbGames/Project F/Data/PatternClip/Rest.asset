@@ -15,10 +15,35 @@ MonoBehaviour:
   duration:
     min: 1
     max: 3
-  speed: 0.3
-  pullForce: 0.15
-  jitter: 0.5
-  staminaCost: 0.3
+  speedRatio: 0.2
+  thrustRatio: 0.15
+  thrustCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 69
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: -0
+      outSlope: 0
+      tangentMode: 69
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  tailBeatScale: 0.5
+  pitchAngle: 0
+  staminaCost: 1
   depthRange: {x: 0.3, y: 0.6}
   weightByStamina:
     serializedVersion: 2
@@ -44,4 +69,4 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
-  breakOutTension: 0.9
+  breakOutRatio: 1.2

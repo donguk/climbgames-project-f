@@ -12,8 +12,7 @@ namespace ClimbGames.ProjectF
         // 수평 거리 기준으로 원 안인지 (margin 만큼 안쪽)
         public bool Contains(Vector3 position, float margin = 0f)
         {
-            Vector3 offset = position - Center;
-            offset.y = 0f;
+            Vector3 offset = (position - Center).Flatten();
 
             float validRadius = Mathf.Max(0f, radius - margin);
             return offset.sqrMagnitude <= validRadius * validRadius;
@@ -23,8 +22,7 @@ namespace ClimbGames.ProjectF
         public Vector3 ClosestPoint(Vector3 position, float margin = 0f)
         {
             Vector3 center = Center;
-            Vector3 offset = position - center;
-            offset.y = 0f;
+            Vector3 offset = (position - center).Flatten();
 
             float validRadius = Mathf.Max(0f, radius - margin);
             Vector3 clamped = Vector3.ClampMagnitude(offset, validRadius);
@@ -39,8 +37,7 @@ namespace ClimbGames.ProjectF
             targetPos.y = waterCenter.y;
             Vector3 centerDir = waterCenter - targetPos;
 
-            Vector3 forward = target.transform.forward;
-            forward.y = 0f;
+            Vector3 forward = target.transform.forward.Flatten();
 
             // 조작 방향 선상으로의 투영 거리
             float projDist = Vector3.Dot(centerDir, forward);
