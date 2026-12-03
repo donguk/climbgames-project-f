@@ -402,7 +402,7 @@ namespace ClimbGames.ProjectF
 
             GUI.Label(new Rect(10f, 10f, 600f, 80f),
                 $"Line: {lineBody.Length:F2} m, Segments: {lineBody.Segments.Count}\n" +
-                $"Tip Tension: {lineBody.TipTension:F2} N (peak {lineBody.TipTensionPeak / FishingPhysics.KgToNewton:F2} kg), Released: {lineBody.ReleasedLength * 1000f:F1} mm" +
+                $"Tip Tension: {lineBody.Tip.LowerTension / FishingPhysics.KgToNewton:F2} kg (peak, before drag release), Released: {lineBody.ReleasedLength * 1000f:F1} mm" +
                 (boundFish != null ? $"\nFish thrust: {boundFish.CurrentThrust / FishingPhysics.KgToNewton:F2} kg, speed: {boundFish.Velocity.magnitude:F2} m/s" : ""));
         }
 #endif

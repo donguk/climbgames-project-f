@@ -4,7 +4,7 @@ namespace ClimbGames.ProjectF
 {
     public partial class FishPatternStateMachine
     {
-        // 머리 흔들기: 수면 근처 제자리에서 좌우로 (장력 떨림은 꼬리 박동 tailBeatScale 과 급한 방향 전환으로)
+        // 머리 흔들기: 수면 근처 제자리에서 좌우로 (장력 떨림은 꼬리 박동 tailBeatThrustRatio 와 급한 방향 전환으로)
         public class HeadShakeState : FightStateBase
         {
             private float elapsed;

@@ -34,9 +34,9 @@ namespace ClimbGames.ProjectF
         public float pitchAngle;
 
         /// <summary>
-        /// 꼬리 박동 진폭 배율
+        /// 꼬리 박동으로 추진력이 흔들리는 비율 (0~1)
         /// </summary>
-        public float tailBeatScale;
+        public float tailBeatThrustRatio;
 
         /// <summary>
         /// 스스로 수면 위로 드러낼 수 있는 몸 높이 비율 (0 = 몸 전체가 물속, 위로 미는 추진력을 그만큼에서 막음)

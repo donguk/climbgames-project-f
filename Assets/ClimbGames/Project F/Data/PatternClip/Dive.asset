@@ -50,9 +50,9 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
-  tailBeatScale: 0.8
+  tailBeatThrustRatio: 0.12
   pitchAngle: 45
-  staminaCost: 1
+  staminaCost: 1.6
   depthRange: {x: 0.7, y: 1}
   weightByStamina:
     serializedVersion: 2

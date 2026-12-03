@@ -41,9 +41,9 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
-  tailBeatScale: 0.5
+  tailBeatThrustRatio: 0.075
   pitchAngle: 0
-  staminaCost: 1
+  staminaCost: 0.15
   depthRange: {x: 0.3, y: 0.6}
   weightByStamina:
     serializedVersion: 2
@@ -69,4 +69,3 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
-  breakOutRatio: 1.2

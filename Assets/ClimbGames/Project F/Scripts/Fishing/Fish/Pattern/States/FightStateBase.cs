@@ -67,7 +67,7 @@ namespace ClimbGames.ProjectF
 
             FishIntentInfo BuildIntent()
             {
-                FishDepthSetting depth = Spec.Depth;
+                FishDepthSetting depth = Fish.Depth;
                 FishFightClip clip = Fight;
 
                 // 표 값(배율)은 인스펙터 범위를 거치지 않으므로 음수·NaN 을 막음
@@ -75,7 +75,7 @@ namespace ClimbGames.ProjectF
                 float thrustRatio = clip != null ? MathUtility.NonNegative(clip.thrustRatio) : 0.5f;
                 float thrustCurve = clip != null ? clip.EvaluateThrust(Progress) : 1f;
 
-                // 원하는 속도 = cruiseSpeed 비율, 추진력 상한 = 지속 최대 추진력 × 클립 비율 × 진행 커브 (모두 스태미나 배율 포함)
+                // 원하는 속도 = cruiseSpeedMps 비율, 추진력 상한 = 지속 최대 추진력 × 클립 비율 × 진행 커브 (모두 스태미나 배율 포함)
                 float desiredSpeed = speedRatio * Model.CruiseSpeed;
                 float maxThrust = thrustRatio * Model.ThrustNewton * thrustCurve;
 
@@ -94,7 +94,7 @@ namespace ClimbGames.ProjectF
                     maxThrust = maxThrust,
                     depthRatio = DepthRatio,
                     pitchAngle = GetPitchAngle(),
-                    tailBeatScale = clip != null ? MathUtility.NonNegative(clip.tailBeatScale) : 1f,
+                    tailBeatThrustRatio = clip != null ? MathUtility.NonNegative(clip.tailBeatThrustRatio) : 0.15f,
                     surfaceBreach = clip != null ? MathUtility.NonNegative(clip.surfaceBreach) : FishLanding.DefaultSurfaceBreach,
                 };
             }
@@ -103,7 +103,7 @@ namespace ClimbGames.ProjectF
             protected Vector3 FindOpenDirection(Vector3 baseDirection, float angle, float lookDistance, int candidates)
             {
                 Vector3 position = Fish.transform.position;
-                FishDepthSetting depth = Spec.Depth;
+                FishDepthSetting depth = Fish.Depth;
                 float surfaceY = Fish.SurfaceHeight;
                 Vector3 best = baseDirection;
                 float bestScore = float.MinValue;

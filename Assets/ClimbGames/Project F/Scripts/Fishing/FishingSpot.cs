@@ -114,11 +114,11 @@ namespace ClimbGames.ProjectF
             return fallback;
         }
 
-        // 물고기가 있을 수 있는 높이 범위: topY (수면 아래) ~ floorY (바닥 위 / 최대 깊이)
-        // 수면 높이는 줄 점이 잰 waterHeight 하나만 씀 (HookedFish.SurfaceHeight)
+        // 물고기가 있을 수 있는 높이 범위: topY (수면) ~ floorY (바닥 위 / 최대 깊이)
+        // 수면 높이는 줄 점이 잰 waterHeight 하나만 씀 (HookedFish.SurfaceHeight), 등 높이 보정은 HookedFish 가 함
         public void GetDepthRange(Vector3 position, float surfaceY, in FishDepthSetting depth, out float topY, out float floorY)
         {
-            topY = surfaceY - depth.surfaceMargin;
+            topY = surfaceY;
             floorY = surfaceY - depth.maxDepth;
 
             Vector3 origin = new Vector3(position.x, surfaceY + CastHeight, position.z);

@@ -60,6 +60,7 @@ namespace ClimbGames.ProjectF
             public bool inWater;
             public bool onGround;
             // 위·아래 구간이 이 점을 당기는 힘 (N, 이 점에서 이웃 점 쪽, 크기는 장력), 이번 Step 서브스텝 중 장력이 가장 큰 순간 (짧게 튀는 장력도 잡음)
+            // 릴 드랙 풀림 전 장력이라, 드랙이 미끄러지기 전 순간 충격(급전환·박동)이 줄 강도를 넘는 것도 잡음 (팁 점 LowerTension = 끊김 판정)
             public Vector3 upperForce;          // 위쪽(팁 쪽) 구간
             public Vector3 lowerForce;          // 아래쪽(바늘 쪽) 구간
             public float UpperTension => upperForce.magnitude;
@@ -185,14 +186,6 @@ namespace ClimbGames.ProjectF
         // 구간 j (점 j ~ j+1) 의 줄 길이와 장력 (N)
         public float GetSpanLength(int span) => Mathf.Max(MinSpanLength, segments[span].height - segments[span + 1].height);
         public float GetTension(int span) => span >= 0 && span < SpanCount ? tensions[span] : 0f;
-
-        // 팁 구간(0) 장력의 마지막 Step 서브스텝 평균 (N)
-        public float TipTension => tipTensionAverage;
-        private float tipTensionAverage;
-
-        // 팁 구간(0) 장력의 마지막 Step 서브스텝 중 최대값 (N): 짧게 튀는 충격까지 잡음 (끊김 판정)
-        public float TipTensionPeak => tipTensionPeak;
-        private float tipTensionPeak;
 
         // 장력 한계 풀림: 팁 구간 장력이 이 힘(N)을 넘으면 넘은 만큼 팁에서 줄이 풀림 (릴 드랙이 씀, 0 이하면 끔)
         private float releaseTension;
@@ -636,8 +629,6 @@ namespace ClimbGames.ProjectF
             int stepCount = Mathf.Max(1, subStepCount);
             float subDeltaTime = deltaTime / stepCount;
             tipSubDeltaTime = subDeltaTime;
-            float tipTensionSum = 0f;
-            tipTensionPeak = 0f;
             for (int s = 0; s < stepCount; ++s)
             {
                 float t = (s + 1f) / stepCount;
@@ -675,19 +666,9 @@ namespace ClimbGames.ProjectF
                         upper.lowerForce = down * tension;
                 }
 
-                // 최대값은 한계 풀림 전 장력으로: 릴 드랙이 미끄러지기 전 순간 충격(급전환·박동)이 줄 강도를 넘는 것도 잡음
-                if (SpanCount > 0)
-                    tipTensionPeak = Mathf.Max(tipTensionPeak, tensions[0]);
-
                 // 장력 한계 풀림 (릴 드랙): 팁 구간 장력이 한계를 넘으면 그 구간을 늘려 한계 장력이 되게 함 (줄이 풀려 나감)
                 ApplyTensionRelease(stiffness);
-
-                if (SpanCount > 0)
-                    tipTensionSum += tensions[0];
             }
-
-            // 팁 구간 장력의 이번 Step 서브스텝 평균 (순간값보다 덜 튐, 로드 휨에 씀)
-            tipTensionAverage = tipTensionSum / stepCount;
 
             pendingFeeds.Clear();
 

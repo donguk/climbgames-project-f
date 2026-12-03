@@ -40,7 +40,7 @@ namespace ClimbGames.ProjectF
                     return;
 
                 FishSpec spec = Fish.Model.Spec;
-                bool hooked = Random.value < spec.biteChance;
+                bool hooked = Random.value < spec.takeChance;
                 fsm.ChangeState(hooked ? FishLifeState.Hooked : FishLifeState.Free);
             }
 

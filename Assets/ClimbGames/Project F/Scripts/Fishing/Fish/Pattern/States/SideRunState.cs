@@ -25,7 +25,7 @@ namespace ClimbGames.ProjectF
                 Vector3 away = AwayDirection;
                 Vector3 right = Vector3.Cross(Vector3.up, away);
                 Vector3 position = Fish.transform.position;
-                FishDepthSetting depth = Spec.Depth;
+                FishDepthSetting depth = Fish.Depth;
                 float lookDistance = Data != null ? Data.lookDistance : 6f;
 
                 float surfaceY = Fish.SurfaceHeight;

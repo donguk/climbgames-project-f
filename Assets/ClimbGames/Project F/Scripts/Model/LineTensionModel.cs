@@ -34,7 +34,7 @@ namespace ClimbGames.ProjectF
         }
 
         // 매 물리 스텝 (줄 물리를 푼 뒤)
-        // tipTension: 이번 Step 팁 장력 최대값 (N), releasedLength: 이번 Step 드랙으로 풀린 줄 길이 (m)
+        // tipTension: 팁 점 LowerTension (이번 Step 드랙 풀림 전 최대값, N), releasedLength: 이번 Step 드랙으로 풀린 줄 길이 (m)
         public void Tick(float deltaTime, float tipTension, float releasedLength, FishingActor actor)
         {
             float breakForce = Mathf.Max(0.1f, actor.Line.BreakForce);

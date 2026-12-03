@@ -64,9 +64,13 @@ namespace ClimbGames.ProjectF
         public FishIntentInfo Intent => intent;
         public bool IsStranded => isStranded;
         public float BodyLength => bodyLength;
+        public FishDepthSetting Depth => depth;
         public bool IsOnLine => Segment != null;
         public bool IsPulledOut => isPulledOut;
         public float CurrentThrust => currentThrust;
+
+        // 물고기 점을 로드 쪽으로 당기는 줄 힘 (N, 이번 Step 서브스텝 최대값): 팁 장력과 달리 줄의 물 저항·로드 흔듦이 섞이지 않음
+        public float LineTension => Segment != null ? Segment.UpperTension : 0f;
         public Vector3 Velocity => velocity;
         public float DepthError => depthError;
 
@@ -172,11 +176,27 @@ namespace ClimbGames.ProjectF
             }
         }
 
-        // 헤엄칠 수역과 깊이 설정
-        public void SetWater(FishingSpot spot, in FishDepthSetting depth)
+        // 헤엄칠 수역과 깊이 (최대 수심은 어종 데이터, 바닥 여유·최소 수심은 몸 크기에서)
+        // 최소 수심은 몸이 들어갈 물리적 하한이므로, 최대 수심이 그보다 얕으면 최대 수심을 올림 (아니면 어디서도 헤엄칠 수 없음)
+        public void SetWater(FishingSpot spot, float maxDepthM)
         {
             this.spot = spot;
-            this.depth = depth;
+
+            float minSwimDepth = BodyHeight * FishingPhysics.FishMinSwimBodyRatio;
+            float maxDepth = MathUtility.IsPositive(maxDepthM) ? Mathf.Max(0.1f, maxDepthM) : 0.1f;  // 표 값은 인스펙터 범위를 거치지 않으므로 여기서 막음
+            if (maxDepth < minSwimDepth)
+            {
+                int fishId = model != null && model.Spec != null ? model.Spec.id : -1;
+                Debug.LogWarning($"[HookedFish] 물고기 {fishId} 의 maxDepthM({maxDepth:0.##}m)이 몸 높이 기준 최소 수심({minSwimDepth:0.##}m)보다 얕아 최소 수심으로 올립니다. 어종 데이터의 maxDepthM 을 늘려 주세요.");
+                maxDepth = minSwimDepth;
+            }
+
+            depth = new FishDepthSetting()
+            {
+                maxDepth = maxDepth,
+                bottomMargin = bodyTop + FishingPhysics.FishBottomClearance,
+                minSwimDepth = minSwimDepth,
+            };
         }
 
         public void SetIntent(in FishIntentInfo intent)
@@ -337,9 +357,9 @@ namespace ClimbGames.ProjectF
             if (current.IsFinite() == false)
                 current = Vector3.zero;
 
-            // 추진 방향: 원하는 방향으로 turnRate 만큼 돌림
+            // 추진 방향: 원하는 방향으로 turnDegreePerSec 만큼 돌림
             Vector3 desired = GetDesiredDirection(segment.position);
-            facing = Vector3.RotateTowards(facing, desired, model.TurnRate * Mathf.Deg2Rad * deltaTime, 0f);
+            facing = Vector3.RotateTowards(facing, desired, model.TurnDegreePerSec * Mathf.Deg2Rad * deltaTime, 0f);
             if (facing.IsFinite() == false || facing.sqrMagnitude < 1e-6f)
                 facing = desired;
 
@@ -348,7 +368,7 @@ namespace ClimbGames.ProjectF
             float maxThrust = MathUtility.NonNegative(intent.maxThrust);
             float along = Vector3.Dot(current, facing);
             float thrust = drag * desiredSpeed * desiredSpeed + mass * (desiredSpeed - along) / FishingPhysics.FishThrustResponse;
-            thrust = Mathf.Clamp(thrust, 0f, maxThrust) * model.GetTailBeat(Time.fixedTime, intent.tailBeatScale) * submerged;   // 물을 밀어야 나아감
+            thrust = Mathf.Clamp(thrust, 0f, maxThrust) * model.GetTailBeat(Time.fixedTime, intent.tailBeatThrustRatio) * submerged;   // 물을 밀어야 나아감
             currentThrust = thrust;
 
             // 헤엄 범위: 위치는 막지 않고, 수면 상한 위·바닥 아래로 미는 성분만 남은 여유(몸 높이 기준)만큼 줄임

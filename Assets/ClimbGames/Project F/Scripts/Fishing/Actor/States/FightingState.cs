@@ -50,7 +50,7 @@ namespace ClimbGames.ProjectF
                     return;
 
                 // 텐션: 이번 Step 팁 장력 최대값 (N, 짧은 충격까지)
-                Tension.Tick(Time.fixedDeltaTime, line.Body.TipTensionPeak, line.Body.ReleasedLength, Actor);
+                Tension.Tick(Time.fixedDeltaTime, line.Body.Tip.LowerTension, line.Body.ReleasedLength, Actor);
 
                 // 감기: 줄 길이를 줄임 (드랙이 미끄러지는 중이면 그만큼 다시 풀려 나가 결과적으로 덜 감김)
                 float reelingValue = Input.Reel;
