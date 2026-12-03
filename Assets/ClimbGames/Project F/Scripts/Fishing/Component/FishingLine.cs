@@ -66,6 +66,9 @@ namespace ClimbGames.ProjectF
         private float lengthSpeed = float.PositiveInfinity;   // 줄 길이를 목표(totalLength)로 맞추는 속도 (m/s), SetLength 의 duration 으로 정함
 
         public float TotalLength => totalLength;
+        public float MinLength => GetMinLength();
+        // 더 감을 수 없을 만큼 다 감음 (줄 길이는 MinLength 아래로 내려가지 않음, 0.01 은 부동소수 여유)
+        public bool IsFullyReeled => totalLength <= GetMinLength() + 0.01f;
         public float BreakForce => breakForce;
         public float BreakTime => breakTime;
         public float Stiffness => stiffness;

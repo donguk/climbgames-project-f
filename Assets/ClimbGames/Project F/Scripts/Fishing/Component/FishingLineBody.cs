@@ -272,6 +272,7 @@ namespace ClimbGames.ProjectF
         bool IsTipSpringValid => tipSpring.enabled && tipSpring.maxDistance > 0.001f && tipSpring.referenceDistance > 0f && tipSpring.referenceForce > 0f && tipSpring.frequency > 0f;
 
         // 팁을 pos 로 옮김 (속도 유지): 로드 본 피팅 결과(메시 팁)에 줄 시작을 맞출 때
+        // 메시 팁이 본 휨 한계로 땅에 조금 묻혀도 줄 시작은 지면 위에 둠 (땅속 팁이 만드는 가짜 장력 방지)
         public void SnapTip(Vector3 position)
         {
             if (segments.Count == 0)
@@ -281,6 +282,10 @@ namespace ClimbGames.ProjectF
             Vector3 shift = position - tip.position;
             tip.position += shift;
             tip.previous += shift;
+
+            // 줄 점이 없으면 Step 이 땅 높이를 재지 않으므로 (낡은 값) 제한하지 않음
+            if (segments.Count >= 2)
+                ClampTipToGround(tip);
         }
 
         // 수면에 닿은 일반 줄 점이 수면 위에 얹힘 (물고기를 향해 물속으로 들어가는 줄은 끔)
@@ -614,6 +619,18 @@ namespace ClimbGames.ProjectF
             }
             UpdateContactHeights();
 
+            // 로드는 땅을 뚫지 못함: 팁 목표(스프링 앵커, 고정 팁 위치)도 지면 위로
+            // 앵커가 땅속이면 스프링이 반복마다 팁을 끌어내리고 땅 제한이 되돌리면서, 늘어나지 않은 팁 구간에 장력 계산값만 쌓임
+            float tipGround = segments[0].groundHeight;
+            if (tipPosition.y < tipGround)
+                tipPosition.y = tipGround;
+            if (tipAnchorStart.y < tipGround)
+                tipAnchorStart.y = tipGround;
+            if (tipAnchorEnd.y < tipGround)
+                tipAnchorEnd.y = tipGround;
+            if (tipAnchor.y < tipGround)
+                tipAnchor.y = tipGround;
+
             stiffness = Mathf.Max(0.0001f, stiffness);
 
             int stepCount = Mathf.Max(1, subStepCount);
@@ -862,6 +879,16 @@ namespace ClimbGames.ProjectF
         {
             int groundMask = 1 << FishingLayer.Ground;
             int waterMask = 1 << FishingLayer.Water;
+
+            // 팁은 땅 높이만 (로드는 땅을 뚫지 못함, ClampContacts·SnapTip 이 씀)
+            if (segments.Count > 0)
+            {
+                Segment tip = segments[0];
+                tip.groundHeight = Physics.Raycast(tip.position + Vector3.up * CastHeight, Vector3.down, out RaycastHit tipHit, CastDistance, groundMask, QueryTriggerInteraction.Ignore)
+                    ? tipHit.point.y + groundOffset
+                    : float.NegativeInfinity;
+            }
+
             for (int i = 1; i < segments.Count; ++i)
             {
                 Segment segment = segments[i];
@@ -885,9 +912,14 @@ namespace ClimbGames.ProjectF
         //   물은 밀도가 공기의 약 800 배라 물에 잠긴 줄은 1 m/s 에서 약 1800/s (수면에 떠 있으면 절반, 공기 약 4/s)
         // - 몸체 몫(장비): 구, 힘 = 0.5 · ρ · Cd · bodyDragScale · π(d/2)² · v², Cd = 24/Re + 6/(1 + √Re) + 0.4 (느리면 점성 저항, 빠르면 약 0.4 ~ 0.5)
         // lineSubmerged, bodySubmerged (0 ~ 1): 줄 몫, 몸체 몫이 물에 잠긴 비율 (잠긴 만큼 공기 → 물)
+        // 질량은 원래 질량과 길이 제약 풀이용 질량(UpdateSolveMasses, 지난 서브스텝) 중 큰 쪽:
+        // 장력이 커서 풀이 질량이 올라가면, 저항이 원래 질량 기준으로 깎은 속도를 길이 제약이 무거운 질량으로 되돌리며
+        // 장력이 실제 저항의 수십 배로 계산됨 (물속 줄이 안 끌려오는 것처럼 보이고 드랙이 풀림). 같은 질량을 써서 저항이 빼앗는 힘 = 되돌리는 힘
         float GetDragRate(Segment segment, float speed, float lineSubmerged, float bodySubmerged)
         {
             float totalMass = Mathf.Max(MinMass, segment.mass);
+            if (segment.solveInverseMass > 0f)
+                totalMass = Mathf.Max(totalMass, 1f / segment.solveInverseMass);
 
             float lineForce = GetLineDragForce(segment.lineLength, speed, AirDensity, AirViscosity);
             if (lineSubmerged > 0f)
@@ -1134,6 +1166,10 @@ namespace ClimbGames.ProjectF
 
                 ClampContacts();
             }
+
+            // 수렴으로 일찍 끝나면 마지막 SolveTipAnchor 가 땅 아래 앵커 쪽으로 당긴 팁이 남으므로 한 번 더
+            if (segments.Count > 0)
+                ClampTipToGround(segments[0]);
         }
 
         // 팁 → 앵커 거리 0 제약 (XPBD), 비선형 강성은 지금 처짐의 할선 강성으로
@@ -1166,18 +1202,23 @@ namespace ClimbGames.ProjectF
             // 로드는 축 방향으로 줄어들거나 늘어나지 않음
             // 휜 로드 팁 궤적이 있으면 그 위로 (휠수록 그립에 가까움), 없으면 그립에서 앵커까지 거리의 구면 위로
             Vector3 fromPivot = tip.position - tipPivot;
-            if (!(fromPivot.sqrMagnitude > 1e-8f))   // NaN 도 여기서 걸러짐
-                return;
-
-            if (tipSpring.HasRodShape)
+            if (fromPivot.sqrMagnitude > 1e-8f)   // NaN 도 여기서 걸러짐
             {
-                tip.position = ProjectToRodShape(fromPivot);
-                return;
+                if (tipSpring.HasRodShape)
+                {
+                    tip.position = ProjectToRodShape(fromPivot);
+                }
+                else
+                {
+                    float radius = (tipAnchor - tipPivot).magnitude;
+                    if (radius > 0.01f)
+                        tip.position = tipPivot + fromPivot.normalized * radius;
+                }
             }
 
-            float radius = (tipAnchor - tipPivot).magnitude;
-            if (radius > 0.01f)
-                tip.position = tipPivot + fromPivot.normalized * radius;
+            // 궤적 투영이 팁을 지면 아래로 보내도 같은 반복 안에서 올림 (로드가 땅에 눌림)
+            // 반복 중간에 땅속으로 갔다 돌아오면 팁 구간이 늘어난 것으로 보여 장력 계산값이 쌓임
+            ClampTipToGround(tip);
         }
 
         // 그립에서 본 방향의 극각(로드 축 기준)으로 팁 궤적 반지름을 찾아 그 위로 옮김
@@ -1245,8 +1286,13 @@ namespace ClimbGames.ProjectF
         }
 
         // 땅 아래로 내려가지 않게 (수면 처리는 Integrate 의 물 저항 + 떠오름)
+        // 팁(로드 끝)도: 로드는 땅을 뚫지 못함. 팁이 지면 아래면 줄 첫 점만 땅이 밀어 올려 팁 구간이 늘어나고,
+        // 드랙(ApplyTensionRelease)이 그 장력으로 물고기와 무관하게 줄을 끝없이 풂
         void ClampContacts()
         {
+            if (segments.Count > 0)
+                ClampTipToGround(segments[0]);
+
             for (int i = 1; i < segments.Count; ++i)
             {
                 Segment segment = segments[i];
@@ -1258,6 +1304,17 @@ namespace ClimbGames.ProjectF
                     segment.position.y = segment.groundHeight;
                     segment.previous.y = Mathf.Min(segment.previous.y, segment.groundHeight);
                 }
+            }
+        }
+
+        // 팁을 땅 높이(groundOffset 포함) 아래로 두지 않음 (땅이 없거나 NaN 이면 그대로: 비교가 false)
+        // 수직 속도는 0 으로: previous 가 땅 아래에 남으면 (SnapTip 이 같이 내린 경우) 위로 튀는 속도가 생김
+        static void ClampTipToGround(Segment tip)
+        {
+            if (tip.position.y < tip.groundHeight)
+            {
+                tip.position.y = tip.groundHeight;
+                tip.previous.y = tip.groundHeight;
             }
         }
 

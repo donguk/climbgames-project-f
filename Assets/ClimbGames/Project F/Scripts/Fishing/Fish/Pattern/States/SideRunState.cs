@@ -28,8 +28,9 @@ namespace ClimbGames.ProjectF
                 FishDepthSetting depth = Spec.Depth;
                 float lookDistance = Data != null ? Data.lookDistance : 6f;
 
-                float rightDistance = Spot.GetFreeDistance(position, right, lookDistance, depth);
-                float leftDistance = Spot.GetFreeDistance(position, -right, lookDistance, depth);
+                float surfaceY = Fish.SurfaceHeight;
+                float rightDistance = Spot.GetFreeDistance(position, right, lookDistance, surfaceY, depth);
+                float leftDistance = Spot.GetFreeDistance(position, -right, lookDistance, surfaceY, depth);
                 side = rightDistance + Random.Range(-0.5f, 0.5f) >= leftDistance ? 1f : -1f;
                 rodStartForward = RodForward;
             }

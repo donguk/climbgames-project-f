@@ -94,16 +94,13 @@ namespace ClimbGames.ProjectF
             return closest;
         }
 
-        // position 을 담은(없으면 가장 가까운) 영역의 수면 높이
-        public float GetSurfaceHeight(Vector3 position)
+        // 깊은 물 쪽 수평 방향: 가장 가까운(원 가장자리 거리 기준) 영역의 중심 쪽 (중심 위면 fallback)
+        public Vector3 GetDeepWaterDirection(Vector3 position, Vector3 fallback)
         {
             FishingWaterArea nearest = null;
             float shortestDist = float.MaxValue;
             for (int i = 0; i < waterAreas.Length; ++i)
             {
-                if (waterAreas[i].Contains(position))
-                    return waterAreas[i].Center.y;
-
                 float dist = (waterAreas[i].Center - position).Flatten().magnitude - waterAreas[i].Radius;
                 if (dist < shortestDist)
                 {
@@ -111,13 +108,16 @@ namespace ClimbGames.ProjectF
                     shortestDist = dist;
                 }
             }
-            return nearest != null ? nearest.Center.y : position.y;
+
+            if (nearest != null && (nearest.Center - position).TryFlatNormalize(out Vector3 direction, MinFlatSqr))
+                return direction;
+            return fallback;
         }
 
         // 물고기가 있을 수 있는 높이 범위: topY (수면 아래) ~ floorY (바닥 위 / 최대 깊이)
-        public void GetDepthRange(Vector3 position, in FishDepthSetting depth, out float topY, out float floorY)
+        // 수면 높이는 줄 점이 잰 waterHeight 하나만 씀 (HookedFish.SurfaceHeight)
+        public void GetDepthRange(Vector3 position, float surfaceY, in FishDepthSetting depth, out float topY, out float floorY)
         {
-            float surfaceY = GetSurfaceHeight(position);
             topY = surfaceY - depth.surfaceMargin;
             floorY = surfaceY - depth.maxDepth;
 
@@ -127,18 +127,18 @@ namespace ClimbGames.ProjectF
                 floorY = Mathf.Max(floorY, hit.point.y + depth.bottomMargin);
         }
 
-        // 원 안이고, 헤엄칠 만큼 깊은지
-        public bool IsInWater(Vector3 position, in FishDepthSetting depth)
+        // 원 안이고, 헤엄칠 만큼 깊은지 (surfaceY: 물고기 위치의 수면, 같은 물이라 앞쪽도 수면이 평평하다고 봄, 없으면 false)
+        public bool IsInWater(Vector3 position, float surfaceY, in FishDepthSetting depth)
         {
-            if (IsInsideAreas(position) == false)
+            if (float.IsFinite(surfaceY) == false || IsInsideAreas(position) == false)
                 return false;
 
-            GetDepthRange(position, depth, out float topY, out float floorY);
+            GetDepthRange(position, surfaceY, depth, out float topY, out float floorY);
             return topY - floorY >= depth.minSwimDepth;
         }
 
         // dir(수평) 으로 나아갈 때 수역을 벗어나기까지 거리 (떨어진 원으로는 건너뛰지 않음)
-        public float GetFreeDistance(Vector3 position, Vector3 direction, float maxDistance, in FishDepthSetting depth)
+        public float GetFreeDistance(Vector3 position, Vector3 direction, float maxDistance, float surfaceY, in FishDepthSetting depth)
         {
             if (maxDistance <= 0f || direction.TryFlatNormalize(out direction, MinFlatSqr) == false)
                 return 0f;
@@ -147,20 +147,20 @@ namespace ClimbGames.ProjectF
             for (int i = 1; i <= steps; ++i)
             {
                 float distance = Mathf.Min(maxDistance, i * FreeDistanceStep);
-                if (IsInWater(position + direction * distance, depth) == false)
+                if (IsInWater(position + direction * distance, surfaceY, depth) == false)
                     return (i - 1) * FreeDistanceStep;
             }
             return maxDistance;
         }
 
         // 앞(lookAhead)이 수역 밖이면, awayDir(플레이어 반대) 쪽부터 번갈아 돌려 들어갈 수 있는 방향을 찾음
-        public Vector3 SteerInWater(Vector3 position, Vector3 heading, float lookAhead, Vector3 awayDir, in FishDepthSetting depth)
+        public Vector3 SteerInWater(Vector3 position, Vector3 heading, float lookAhead, Vector3 awayDir, float surfaceY, in FishDepthSetting depth)
         {
             awayDir = awayDir.Flatten();
             if (heading.TryFlatNormalize(out heading, MinFlatSqr) == false)
                 heading = awayDir.TryFlatNormalize(out Vector3 away, MinFlatSqr) ? away : Vector3.forward;
 
-            if (IsInWater(position + heading * lookAhead, depth))
+            if (IsInWater(position + heading * lookAhead, surfaceY, depth))
                 return heading;
 
             // 플레이어에게서 먼 쪽 회전 방향 우선
@@ -173,7 +173,7 @@ namespace ClimbGames.ProjectF
                 float sign = (i % 2 == 1) ? firstSign : -firstSign;
                 float angle = SteerAngleStep * ((i + 1) / 2) * sign;
                 Vector3 candidate = Quaternion.AngleAxis(angle, Vector3.up) * heading;
-                if (IsInWater(position + candidate * lookAhead, depth))
+                if (IsInWater(position + candidate * lookAhead, surfaceY, depth))
                     return candidate;
             }
 

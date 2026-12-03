@@ -56,6 +56,7 @@ namespace ClimbGames.ProjectF
         [Range(0f, 1f)] public float biteChance = 1f;             // 입질이 끝났을 때 바늘을 완전히 물 확률 (나머지는 놓고 떠남)
         public string[] fightClips;                                 // 파이팅 시퀀스 (중복 가능)
         public FishPatternEndMode fightEndMode = FishPatternEndMode.Loop;       // Loop 또는 Random (Once 는 파이팅에 쓰지 않음)
+        public string landedClip = "Landed";                        // 땅·얕은 물에 올라왔을 때 끼어드는 클립 (FishLandedClip, 필수)
 
         public FishDepthSetting Depth => new FishDepthSetting()
         {
@@ -94,6 +95,7 @@ namespace ClimbGames.ProjectF
             biteChance = 1f;
             fightClips = new string[] { "Run_Fast", /*"Run", "SideRun", "Dive", "HeadShake", "Rest"*/ };
             fightEndMode = FishPatternEndMode.Loop;
+            landedClip = "Landed";
         }
     }
 }

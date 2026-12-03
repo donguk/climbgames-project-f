@@ -9,7 +9,9 @@ namespace ClimbGames.ProjectF
         Dive,               // 잠수: 바닥 쪽으로
         HeadShake,          // 머리 흔들기: 제자리에서 좌우로
         Rest,               // 휴식: 힘을 빼고 끌려옴
-        Bite,               // 입질: 바늘을 당김 (맨 끝에 둠: 앞에 넣으면 기본값이 바뀜)
+        Bite,               // 입질: 바늘을 당김
+        Landed,             // 땅·얕은 물: 퍼덕임 (시퀀스가 아니라 HookedFish.IsStranded 로 끼어듦, 모든 물고기 공통)
+        // 새 값은 끝에 추가 (앞에 넣으면 asset·표에 저장된 정수 값이 바뀜)
     }
 
     // FishPattern 의 클립 시퀀스를 실행하는 상태 머신 (FishPattern 이 하나를 만들어 물고기마다 재사용)
@@ -41,7 +43,8 @@ namespace ClimbGames.ProjectF
                 (FishPatternState.Dive, new DiveState(context)),
                 (FishPatternState.HeadShake, new HeadShakeState(context)),
                 (FishPatternState.Rest, new RestState(context)),
-                (FishPatternState.Bite, new BiteState(context)));
+                (FishPatternState.Bite, new BiteState(context)),
+                (FishPatternState.Landed, new LandedState(context)));
 
             onChange += OnPatternTypeChanged;
         }

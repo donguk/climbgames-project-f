@@ -7,7 +7,7 @@ namespace ClimbGames.ProjectF
         Free,
         Lured,          // 입질: 끝나면 확률로 바늘을 완전히 물거나(Hooked) 놓고 떠남(Free)
         Hooked,         // 바늘을 문 물고기의 파이팅
-        Landed,
+        Caught,         // 잡힘: 회수(pull-out)로
         Escaped,
     }
 
@@ -35,7 +35,7 @@ namespace ClimbGames.ProjectF
                 (FishLifeState.Free, new FreeState(context, fish)),
                 (FishLifeState.Lured, new LuredState(context, fish)),
                 (FishLifeState.Hooked, new HookedState(context, fish)),
-                (FishLifeState.Landed, new LandedState(context, fish)),
+                (FishLifeState.Caught, new CaughtState(context, fish)),
                 (FishLifeState.Escaped, new EscapedState(context, fish)));
 
             Start(FishLifeState.Free);

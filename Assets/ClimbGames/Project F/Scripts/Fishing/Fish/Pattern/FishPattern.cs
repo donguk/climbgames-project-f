@@ -20,6 +20,7 @@ namespace ClimbGames.ProjectF
         private int repeatCount;            // 같은 타입 연속 횟수 (Random 모드 연속 제한용)
         private bool finished;
         private FishModel model;            // Random 모드 가중치의 스태미나
+        private FishLandedClip landedClip;  // 땅·얕은 물에서 끼어드는 클립 (FishSpec.landedClip, 시퀀스에는 없음)
         private readonly FishPatternStateMachine machine = new FishPatternStateMachine();  // 물고기마다 재사용 (Stop 후 다시 Play)
 
         public FishPatternStateMachine Machine => machine;  // 생애 주기 머신의 자식으로 연결 (FishingPlayer)
@@ -28,13 +29,14 @@ namespace ClimbGames.ProjectF
         public bool IsPlaying => machine.CurrentState != null && finished == false;
         public bool IsFinished => finished;         // Once 시퀀스를 끝까지 돌았음
         public bool HasClips => clips.Count > 0;
+        public bool HasLandedClip => landedClip != null;
 
         public FishPattern(FishingContext context)
         {
             machine.Setup(context, this);
         }
 
-        // spec 이 쓰는 클립(biteClips + fightClips)을 모두 불러옴. 하나도 없으면 false
+        // spec 이 쓰는 클립(biteClips + fightClips + landedClip)을 모두 불러옴. 하나도 없으면 false
         public bool Load(FishSpec spec)
         {
             Dispose();
@@ -44,6 +46,15 @@ namespace ClimbGames.ProjectF
 
             LoadKeys(spec.biteClips);
             LoadKeys(spec.fightClips);
+            LoadKeys(new[] { spec.landedClip });
+
+            if (string.IsNullOrEmpty(spec.landedClip) == false && clips.TryGetValue(spec.landedClip, out var clip))
+            {
+                landedClip = clip as FishLandedClip;
+                if (landedClip == null)
+                    Debug.LogError($"[FishPattern] '{spec.landedClip}' 은 FishLandedClip 이 아닙니다.");
+            }
+
             return clips.Count > 0;
         }
 
@@ -73,6 +84,7 @@ namespace ClimbGames.ProjectF
                 AssetManager.Release(clip);
 
             clips.Clear();
+            landedClip = null;
         }
 
         // 시퀀스를 다시 만들고 첫 클립부터 실행 (유효한 클립이 없으면 false)
@@ -93,6 +105,13 @@ namespace ClimbGames.ProjectF
                     if (clip is T == false)
                     {
                         Debug.LogError($"[FishPattern] '{keys[i]}' 은 {typeof(T).Name} 가 아니라서 시퀀스에서 뺍니다.");
+                        continue;
+                    }
+
+                    // Landed 는 땅에 올라올 때만 끼어듦 (시퀀스로 돌면 땅이 아닌데 퍼덕이고 바로 Resume 됨)
+                    if (clip.Type == FishPatternState.Landed)
+                    {
+                        Debug.LogError($"[FishPattern] '{keys[i]}' 은 Landed 클립이라 시퀀스에서 뺍니다. (FishSpec.landedClip 에 지정)");
                         continue;
                     }
 
@@ -152,6 +171,26 @@ namespace ClimbGames.ProjectF
 
             ChangeClip(next);
             return true;
+        }
+
+        // 땅·얕은 물에 올라옴: 지금 클립을 멈추고 Landed 클립으로 (시퀀스 위치·연속 횟수는 그대로). Landed 클립이 없으면 false
+        internal bool Interrupt()
+        {
+            if (landedClip == null || sequence.Count == 0)
+                return false;
+
+            machine.ChangeState(landedClip.Type, new ClipParam(landedClip));
+            return true;
+        }
+
+        // 물로 돌아옴: 끼어들기 전 시퀀스 위치의 클립을 처음부터 다시 (클립 진행 시간은 버림)
+        internal void Resume()
+        {
+            if (sequence.Count == 0)
+                return;
+
+            var clip = sequence[index];
+            machine.ChangeState(clip.Type, new ClipParam(clip), restartIfSame: true);
         }
 
         // 시퀀스 위치를 바꾸고 그 클립으로 전환 (실제 전환은 여기 하나, 같은 타입이면 다시 진입)

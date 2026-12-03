@@ -1,13 +1,14 @@
-﻿using UnityEngine;
+using UnityEngine;
 using R3;
 
 namespace ClimbGames.ProjectF
 {
     public partial class FishLifeStateMachine
     {
-        public class LandedState : LifeStateBase
+        // 잡힘: 낚시 동작이 회수(Catching)로 넘어가게 알림
+        public class CaughtState : LifeStateBase
         {
-            public LandedState(FishingContext context, FishController fish) : base(context, fish)
+            public CaughtState(FishingContext context, FishController fish) : base(context, fish)
             {
             }
 

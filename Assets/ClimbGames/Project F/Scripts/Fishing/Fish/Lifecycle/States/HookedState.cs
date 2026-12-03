@@ -5,12 +5,9 @@ namespace ClimbGames.ProjectF
     public partial class FishLifeStateMachine
     {
         // 파이팅: 바늘을 문 물고기를 만들고 파이팅 시퀀스(spec.fightClips)를 실행
-        // 스태미나, 줄 끊김·바늘 빠짐, 다 끌어옴 판정
+        // 스태미나, 줄 끊김, 잡힘(Caught) 판정
         public class HookedState : LifeStateBase
         {
-            private const float SubmitLineLength = 1f;      // 안전망: 스태미나가 남은 채 발밑까지 끌려온 경우
-            private const float LandingDistance = 3f;       // 랜딩 범위: 캐릭터와 물고기의 수평 거리 (m)
-            private const float LandingStamina = 0.3f;      // 이 스태미나 이하로 지쳐야 랜딩
             private const float MaxEffort = 3f;             // 노력(추진력 / 지속 최대) 상한: 클립 thrustRatio 상한과 같음
 
             private HookedFish hookedFish;
@@ -35,6 +32,14 @@ namespace ClimbGames.ProjectF
                 {
                     // OnEnter 안의 전환은 이 진입이 끝난 뒤 실행됨
                     Debug.LogError("[FightState] 파이팅 클립이 없어 Idle 로 돌아갑니다.");
+                    fsm.ChangeState(FishLifeState.Free);
+                    return;
+                }
+
+                // 땅·얕은 물 클립은 모든 물고기에 필수 (없으면 땅에 올라와도 퍼덕이지 않음)
+                if (Pattern.HasLandedClip == false)
+                {
+                    Debug.LogError($"[FightState] Landed 클립('{spec.landedClip}')이 없어 Idle 로 돌아갑니다.");
                     fsm.ChangeState(FishLifeState.Free);
                     return;
                 }
@@ -110,6 +115,13 @@ namespace ClimbGames.ProjectF
                         float effort = hookedFish != null && thrustNewton > 0.01f ? Mathf.Clamp(hookedFish.CurrentThrust / thrustNewton, 0f, MaxEffort) : 1f;
                         float work = Mathf.Min(effort, 1f) + FishingPhysics.AnaerobicCost * Mathf.Max(0f, effort - 1f);
                         float pressure = EvaluatePressure(tension.LineForce, thrustNewton);
+
+                        // 땅·얕은 물: 추진력 대신 퍼덕임, 물 밖이라 줄 압박과 무관하게 지침 (소모량은 클립 staminaCost)
+                        if (clip != null && clip.Type == FishPatternState.Landed)
+                        {
+                            work = 1f;
+                            pressure = 1f;
+                        }
                         fish.DecreaseStamina(cost * work * accuracy * pressure / Mathf.Max(1f, spec.fightTime) * Time.fixedDeltaTime);
                     }
                 }
@@ -121,17 +133,11 @@ namespace ClimbGames.ProjectF
                     return;
                 }
 
-                // 다 끌어옴: 지친 물고기가 랜딩 범위에 들어오거나 물가까지 끌려옴
-                // (줄 길이로 보면 로드 팁이 수면 위라 그 전에 물고기가 공중에 뜸, 캐릭터가 물가 뒤 땅에 있으면 물가에서 막힘)
-                bool landing = false;
-                if (hookedFish != null && fish.Stamina <= LandingStamina)
-                {
-                    Vector3 offset = (hookedFish.transform.position - Actor.transform.position).Flatten();
-                    landing = offset.sqrMagnitude <= LandingDistance * LandingDistance || hookedFish.IsAtShore;
-                }
-
-                if (landing || Actor.Line.TotalLength < SubmitLineLength)
-                    fsm.ChangeState(FishLifeState.Landed);
+                // 잡힘: 줄을 잡힘 판정 길이까지, 또는 찌 때문에 더 못 감을 만큼 다 감았을 때 (물속·땅 무관)
+                // 거리로 보지 않음: 줄이 풀린 채 다가가도 감아야 잡힘. 힘센 물고기는 드랙이 미끄러져 감기지 않으므로 스태미나 조건도 없음
+                FishingLine line = Actor.Line;
+                if (line.IsFullyReeled || line.TotalLength <= FishLanding.CaughtLineLength)
+                    fsm.ChangeState(FishLifeState.Caught);
             }
 
             // 압박 계수 (0~1): 물고기가 지금 낼 수 있는 힘 대비 줄 장력 비율 r 이 PressureReference 이상이면 1

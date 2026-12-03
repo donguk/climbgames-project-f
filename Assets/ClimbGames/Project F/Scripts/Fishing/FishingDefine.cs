@@ -35,6 +35,30 @@ namespace ClimbGames.ProjectF
         public const float RodPowerBendAngle = 60f;     // 로드 파워(kg) 하중일 때 휨 각도 (deg)
     }
 
+    // 물가 랜딩(수면 노출, 땅에 올라옴, 잡힘 판정)과 눕는 연출 값 (추후 Excel 데이터로 이동)
+    public static class FishLanding
+    {
+        // 수면
+        public const float DefaultSurfaceBreach = 0.15f;    // 스스로 수면 위로 드러낼 수 있는 몸 높이 비율 (등지느러미만), 클립 surfaceBreach 기본값
+
+        // 땅에 올라옴 (Landed 진입·탈출, 히스테리시스)
+        public const float StrandDepthRatio = 0.3f;         // 수심이 몸 높이의 이 비율보다 얕으면 올라옴
+        public const float StrandSubmerged = 0.2f;          // 또는 몸 잠김 비율이 이보다 낮으면 올라옴
+        public const float StrandEnterTime = 0.2f;          // 올라옴 조건이 이 시간(초) 이어지면 진입
+        public const float UnstrandDepthRatio = 1.3f;       // 수심이 몸 높이의 이 비율보다 깊으면 물로 돌아감
+        public const float UnstrandSubmerged = 0.5f;        // 그리고 몸 잠김 비율이 이 이상이면 돌아감 (진입 기준과 간격을 둬 깜빡이지 않게)
+        public const float UnstrandExitTime = 0.5f;         // 돌아감 조건이 이 시간(초) 이어지면 탈출
+        public const float MaxFlopSpeed = 8f;               // 퍼덕임 속도 상한 (m/s): 큰 물고기·낮은 각도에서 줄이 튀지 않게
+
+        // 잡힘 (생애 주기 Hooked → Caught)
+        public const float CaughtLineLength = 2.5f;         // 줄을 이 길이(m, 로드 길이 약 2m + 여분) 이하로 감으면 잡힘 (찌 때문에 더 못 감으면 FishingLine.IsFullyReeled 가 대신)
+
+        // 눕는 연출 (보이는 회전만)
+        public const float LieRollAngle = 90f;              // 옆으로 눕는 굴림 각 (deg)
+        public const float LieDownSpeed = 2f;               // 눕고 일어서는 회전 빠르기 (1/s)
+        public const float FlopRollKick = 30f;              // 퍼덕일 때 잠깐 줄어드는 굴림 각 (deg)
+    }
+
     public enum CastingType
     {
         Pitching,

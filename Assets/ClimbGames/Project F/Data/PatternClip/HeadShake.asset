@@ -43,6 +43,7 @@ MonoBehaviour:
     m_RotationOrder: 4
   tailBeatScale: 2
   pitchAngle: 0
+  surfaceBreach: 0.35
   staminaCost: 1
   depthRange: {x: 0, y: 0.15}
   weightByStamina:

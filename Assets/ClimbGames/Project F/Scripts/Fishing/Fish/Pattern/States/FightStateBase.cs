@@ -8,7 +8,7 @@ namespace ClimbGames.ProjectF
         // 의도 = 방향, 원하는 속도, 추진력 상한 (목표 장력은 없음: 장력은 물고기 = 줄 끝 질점인 줄 물리의 결과)
         public abstract class FightStateBase : PatternStateBase
         {
-            private const float MinFlatSqr = 0.0001f;   // 수평 방향을 구할 최소 길이²
+            protected const float MinFlatSqr = 0.0001f;   // 수평 방향을 구할 최소 길이²
 
             protected HookedFish Fish => Machine.fish;
             protected FishFightClip Fight => Clip as FishFightClip;
@@ -42,6 +42,10 @@ namespace ClimbGames.ProjectF
 
             protected override bool OnProgress(float t)
             {
+                // 땅·얕은 물에 올라오면 지금 클립을 멈추고 Landed 가 끼어듦 (시퀀스 위치는 그대로, 물로 돌아가면 Resume)
+                if (State != FishPatternState.Landed && Fish != null && Fish.IsStranded && Pattern.Interrupt())
+                    return true;
+
                 Progress = Mathf.Clamp01(t);
                 if (Fish != null)
                     Fish.SetIntent(BuildIntent());
@@ -54,6 +58,9 @@ namespace ClimbGames.ProjectF
 
             // 위아래 추진 각도 (deg, + 아래): 기본은 클립 값, 하위 상태가 바꿀 수 있음 (Dive 의 bottomHold)
             protected virtual float GetPitchAngle() => Fight != null ? Fight.pitchAngle : 0f;
+
+            // 원하는 방향을 수역 안으로 조향할지 (땅·얕은 물은 이미 깊은 물 쪽을 향하므로 조향하지 않음)
+            protected virtual bool SteerInWater => true;
 
             // 플레이어가 이 패턴에 맞게 대응하고 있는지
             public abstract bool IsCountered();
@@ -72,8 +79,12 @@ namespace ClimbGames.ProjectF
                 float desiredSpeed = speedRatio * Model.CruiseSpeed;
                 float maxThrust = thrustRatio * Model.ThrustNewton * thrustCurve;
 
+                // 수면 정보가 없으면(물 밖, Landed 진입 직전) 조향하지 않음: 앞쪽이 모두 물 밖으로 판정돼 엉뚱한 방향이 나옴
                 float lookAhead = Mathf.Max(0.5f, desiredSpeed * 0.5f);
-                Vector3 heading = Spot.SteerInWater(Fish.transform.position, GetDesiredHeading(), lookAhead, AwayDirection, depth);
+                float surfaceY = Fish.SurfaceHeight;
+                Vector3 heading = SteerInWater && float.IsFinite(surfaceY)
+                    ? Spot.SteerInWater(Fish.transform.position, GetDesiredHeading(), lookAhead, AwayDirection, surfaceY, depth)
+                    : GetDesiredHeading();
 
                 return new FishIntentInfo()
                 {
@@ -84,6 +95,7 @@ namespace ClimbGames.ProjectF
                     depthRatio = DepthRatio,
                     pitchAngle = GetPitchAngle(),
                     tailBeatScale = clip != null ? MathUtility.NonNegative(clip.tailBeatScale) : 1f,
+                    surfaceBreach = clip != null ? MathUtility.NonNegative(clip.surfaceBreach) : FishLanding.DefaultSurfaceBreach,
                 };
             }
 
@@ -92,6 +104,7 @@ namespace ClimbGames.ProjectF
             {
                 Vector3 position = Fish.transform.position;
                 FishDepthSetting depth = Spec.Depth;
+                float surfaceY = Fish.SurfaceHeight;
                 Vector3 best = baseDirection;
                 float bestScore = float.MinValue;
 
@@ -102,7 +115,7 @@ namespace ClimbGames.ProjectF
                     Vector3 direction = Quaternion.AngleAxis(Mathf.Lerp(-angle, angle, t), Vector3.up) * baseDirection;
 
                     // 약간의 랜덤으로 매번 같은 방향이 되지 않게
-                    float score = Spot.GetFreeDistance(position, direction, lookDistance, depth) + Random.Range(0f, 0.5f);
+                    float score = Spot.GetFreeDistance(position, direction, lookDistance, surfaceY, depth) + Random.Range(0f, 0.5f);
                     if (score > bestScore)
                     {
                         best = direction;

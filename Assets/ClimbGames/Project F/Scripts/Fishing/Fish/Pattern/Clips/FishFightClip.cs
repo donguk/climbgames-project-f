@@ -17,6 +17,8 @@ namespace ClimbGames.ProjectF
         [Range(0f, 3f)] public float tailBeatScale = 1f;
         [Tooltip("위아래 추진 각도 (deg, + 아래): 목표 깊이 보정에 더함")]
         [Range(-60f, 60f)] public float pitchAngle = 0f;
+        [Tooltip("스스로 수면 위로 드러낼 수 있는 몸 높이 비율 (0 = 몸 전체가 물속, 0.15 = 등지느러미, 머리 흔들기는 더 높게). 줄이 들어 올리는 것은 막지 않음")]
+        [Range(0f, 0.5f)] public float surfaceBreach = FishLanding.DefaultSurfaceBreach;
         [Tooltip("클립별 예외 스태미나 소모 배율 (기본 1, 순간 질주 비용은 노력 항이 이미 반영)")]
         [Range(0f, 5f)] public float staminaCost = 1f;
         [Tooltip("목표 깊이 비율 범위 (0 = 수면 바로 아래, 1 = 바닥 / 최대 깊이)")]

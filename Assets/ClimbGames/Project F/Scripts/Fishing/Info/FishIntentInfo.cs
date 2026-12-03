@@ -37,5 +37,10 @@ namespace ClimbGames.ProjectF
         /// 꼬리 박동 진폭 배율
         /// </summary>
         public float tailBeatScale;
+
+        /// <summary>
+        /// 스스로 수면 위로 드러낼 수 있는 몸 높이 비율 (0 = 몸 전체가 물속, 위로 미는 추진력을 그만큼에서 막음)
+        /// </summary>
+        public float surfaceBreach;
     }
 }

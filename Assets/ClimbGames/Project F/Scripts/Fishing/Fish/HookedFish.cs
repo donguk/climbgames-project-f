@@ -6,8 +6,11 @@ namespace ClimbGames.ProjectF
     // - 줄에 걸린 동안(BindPoint) 물고기는 줄 끝(바늘) 질점: 줄 물리(FishingLineBody)가 물고기 질량과 함께 줄을 풀고,
     //   이 컴포넌트는 ISegmentController 로 추진력·물 저항만 외력으로 넣음 → 줄 장력은 목표값이 아니라 물리의 결과
     //   (붙잡으면 장력 = 추진력, 감으면 추진력 + 끌어오는 물 저항 + 가속, 급전환·박동은 충격·떨림으로)
-    // - 회수(BeginPullOut) 중에도 질점 그대로: 수면 상한·수역 제한을 풀어 들어 올려지고, 물 밖에서는 몸무게가 그대로 줄에 걸림
-    // - transform 은 그 질점 위치를 따라가고, 몸 방향은 추진 방향 (회수 중에는 줄 쪽으로 매달림)
+    // - 헤엄 범위는 위치를 막지 않고 추진력만 막음: 수면 위·바닥 아래로 미는 성분을 줄여 스스로는 몸 전체가 물 밖으로 못 나가고,
+    //   줄은 제한 없이 물가·땅·공중으로 끌어 올림 (수면 높이는 줄 점이 잰 값 하나만 씀)
+    // - 땅·얕은 물에 올라오면 IsStranded (히스테리시스): 패턴 Landed 가 끼어들어 퍼덕이고(Flop), 몸은 옆으로 누움
+    // - 회수(BeginPullOut) 중에도 질점 그대로: 물 밖에서는 몸무게가 그대로 줄에 걸림
+    // - transform 은 그 질점 위치를 따라가고, 몸 방향은 추진 방향 (회수 중에는 줄 쪽으로 매달림, 땅에서는 누움)
     // - 줄에서 풀린 뒤(도망)는 혼자 헤엄 (kinematic)
     public class HookedFish : MonoBehaviour, ISegmentController
     {
@@ -33,11 +36,18 @@ namespace ClimbGames.ProjectF
         private Vector3 velocity;                   // 마지막 서브스텝 속도 (m/s)
         private float depthError;                   // 목표 깊이 − 지금 높이 (m, + 면 목표가 위)
 
-        // 스텝마다 한 번 구하는 헤엄 범위 (수면 상한, 바닥)
+        // 스텝마다 한 번 구하는 헤엄 범위 (입 높이 기준 수면 상한, 바닥): 위치를 막지 않고 그 너머로 미는 추진력만 막음
         private float surfaceLimitY;
         private float floorY;
-        private Vector3 lastInWater;                // 마지막으로 헤엄칠 수 있던 위치
-        private bool hasLastInWater;
+
+        // 땅·얕은 물에 올라옴 (히스테리시스)
+        private bool isStranded;
+        private float strandTimer;                  // 진입(또는 탈출) 조건이 이어진 시간 (초)
+        private float groundFriction = -1f;         // 땅 마찰 (줄 물리 groundFriction, 0~1), 음수면 줄 기본값
+        private Vector3 pendingFlop;                // 다음 서브스텝에 더할 퍼덕임 속도 (m/s)
+        private bool hasPendingFlop;
+        private float lieSign = 1f;                 // 눕는 방향 (±1, 올라올 때 한 번 정함)
+        private float flopKick;                     // 퍼덕임 굴림 연출 가중치 (1 → 0)
 
         // 모델 크기: 원래 크기(스케일 1)는 한 번만 재고, 몸길이 데이터(lengthCm)에 맞춰 스케일
         private bool hasBaseSize;
@@ -45,7 +55,6 @@ namespace ClimbGames.ProjectF
         private float baseTop;              // 원래 입(원점) 기준 등 높이 (m)
         private float bodyLength = DefaultBodyLength;
         private float bodyTop = DefaultBodyTop;
-        private bool isAtShore;             // 이번 스텝에 물가(헤엄할 수 없는 곳)에 막힘
 
 #if UNITY_EDITOR
         private float debugTopY;
@@ -53,12 +62,23 @@ namespace ClimbGames.ProjectF
 
         public Transform ModelRoot => modelRoot;
         public FishIntentInfo Intent => intent;
-        public bool IsAtShore => isAtShore;
+        public bool IsStranded => isStranded;
+        public float BodyLength => bodyLength;
         public bool IsOnLine => Segment != null;
         public bool IsPulledOut => isPulledOut;
         public float CurrentThrust => currentThrust;
         public Vector3 Velocity => velocity;
         public float DepthError => depthError;
+
+        // 수면 높이: 줄 끝 점이 잰 waterHeight 하나만 씀 (줄이 없거나 아래에 물이 없으면 NaN)
+        public float SurfaceHeight
+        {
+            get
+            {
+                var segment = Segment;
+                return segment != null && segment.HasWater ? segment.waterHeight : float.NaN;
+            }
+        }
 
         FishingLineBody.Segment Segment => linePoint != null ? linePoint.Segment : null;
         float BodyHeight => Mathf.Max(0.01f, bodyTop * 2f);
@@ -69,12 +89,12 @@ namespace ClimbGames.ProjectF
             modelRoot.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             ApplyBodyLength(model != null && model.Spec != null ? model.Spec.lengthCm : 0f);
             intent = default;
-            isAtShore = false;
             linePoint = null;
             isPulledOut = false;
             currentThrust = 0f;
             velocity = Vector3.zero;
-            hasLastInWater = false;
+            ResetStranded();
+            groundFriction = -1f;
             facing = transform.forward.FlatNormalized(Vector3.forward);
         }
 
@@ -164,28 +184,57 @@ namespace ClimbGames.ProjectF
             this.intent = intent;
         }
 
+        // 땅에서 미끄러지는 정도 (줄 물리 groundFriction: 땅에 닿은 스텝마다 줄어드는 속도 비율 0~1)
+        public void SetGroundFriction(float friction)
+        {
+            groundFriction = float.IsFinite(friction) ? Mathf.Clamp01(friction) : -1f;
+        }
+
+        // 퍼덕임: 다음 서브스텝에 속도를 더함 (땅에서는 추진력이 없으므로 몸을 튕겨 움직임, 줄이 팽팽하면 줄이 잡아 둠)
+        public void Flop(Vector3 deltaVelocity)
+        {
+            if (deltaVelocity.IsFinite() == false)
+                return;
+
+            pendingFlop = deltaVelocity;
+            hasPendingFlop = true;
+            flopKick = 1f;
+        }
+
+        void ResetStranded()
+        {
+            isStranded = false;
+            strandTimer = 0f;
+            hasPendingFlop = false;
+            flopKick = 0f;
+            if (modelRoot != null)
+                modelRoot.localRotation = Quaternion.identity;
+        }
+
         // 줄 끝 점에 묶음 (null 이면 풂): 묶는 순간 질점을 물고기 위치로 (속도 0)
         public void BindPoint(FishingLinePoint point)
         {
             linePoint = point;
             isPulledOut = false;
             velocity = Vector3.zero;
+            ResetStranded();
 
             var segment = Segment;
             if (segment != null && transform.position.IsFinite())
             {
                 Vector3 position = transform.position;
                 segment.position = segment.previous = position;
-                lastInWater = position;
-                hasLastInWater = true;
             }
         }
 
-        // 회수 시작: 추진을 멈추고 수면 상한·수역 제한을 풂 (줄이 들어 올리면 물 밖으로 나옴)
+        // 회수 시작: 추진을 멈춤 (줄이 들어 올리면 물 밖으로 나옴, 땅에 올라옴 판정은 지금 값으로 고정)
         public void BeginPullOut()
         {
             isPulledOut = true;
             currentThrust = 0f;
+            hasPendingFlop = false;
+            flopKick = 0f;
+            modelRoot.localRotation = Quaternion.identity;
             intent = new FishIntentInfo()
             {
                 state = intent.state,
@@ -205,14 +254,16 @@ namespace ClimbGames.ProjectF
         // ISegmentController ----------------------------------------------------
 
         // 스텝 시작: 질량 = 몸무게 + 잠긴 만큼 함께 끌리는 물, 물과 같은 밀도(물속에서 중력과 부력이 비기고 물 밖에서는 몸무게가 그대로 걸림)
-        // 몸 저항은 OnSubStep 에서 직접, 헤엄 범위(수면 상한, 바닥)와 수역 밖 판정은 스텝에 한 번
-        // (잠긴 비율은 지난 스텝의 수면 높이 기준: 수면 높이는 이 뒤에 FishingLineBody 가 구함)
+        // 몸 저항은 OnSubStep 에서 직접, 헤엄 범위(수면 상한, 바닥)와 땅에 올라옴 판정은 스텝에 한 번
+        // (수면·땅 높이와 잠긴 비율은 지난 스텝 값: 이번 높이는 이 뒤에 FishingLineBody 가 구함)
+        // 수역(원) 제한은 없음: 줄이 물가·땅으로 끌어 올릴 수 있고, 스스로는 땅에서 추진력이 없어 나가지 못함
         public void OnPreStep(FishingLineBody.Segment segment)
         {
             if (model == null)
                 return;
 
-            float fishMass = model.MassKg * (1f + FishingPhysics.FishAddedMassRatio * GetSubmerged(segment));
+            float submerged = GetSubmerged(segment);
+            float fishMass = model.MassKg * (1f + FishingPhysics.FishAddedMassRatio * submerged);
             float mass = segment.mass + fishMass;
             segment.mass = mass;
             segment.damping = isPulledOut ? PulledOutDamping : 0f;   // 물 밖에서는 물 저항이 없어 매달린 채 계속 흔들리지 않게
@@ -220,27 +271,54 @@ namespace ClimbGames.ProjectF
             segment.bodyVolume = mass / FishingLineBody.WaterDensity;
             segment.bodyHeight = BodyHeight;
             segment.bodyPivot = 0.5f;
+            if (groundFriction >= 0f)
+                segment.groundFriction = groundFriction;
 
-            UpdateWaterRange(segment.position);
+            UpdateWaterRange(segment.position, segment.HasWater, segment.waterHeight);
 
-            // 헤엄할 수 없는 곳(수역 밖, 너무 얕은 물가)으로는 안 감: 수평 위치를 마지막으로 헤엄칠 수 있던 곳으로 (속도도 없앰)
-            // 회수 중에는 줄이 물가 위로 끌어 올리므로 막지 않음 (얕은 물에서 줄이 끌어당기는 문제는 따로 다룸)
-            isAtShore = false;
-            if (spot != null && isPulledOut == false)
+            // 회수 중에는 판정을 고정 (매달린 물고기가 패턴을 바꾸지 않게)
+            if (isPulledOut == false)
+                UpdateStranded(segment, submerged, Time.fixedDeltaTime);
+        }
+
+        // 땅·얕은 물에 올라옴 (히스테리시스): 수심(수면 − 땅)이 몸 높이보다 얕거나 몸이 거의 물 밖이면 진입, 충분히 깊고 잠기면 탈출
+        void UpdateStranded(FishingLineBody.Segment segment, float submerged, float deltaTime)
+        {
+            float bodyHeight = BodyHeight;
+            float waterDepth = GetWaterDepth(segment);
+
+            bool condition = isStranded
+                ? waterDepth > FishLanding.UnstrandDepthRatio * bodyHeight && submerged >= FishLanding.UnstrandSubmerged
+                : waterDepth < FishLanding.StrandDepthRatio * bodyHeight || submerged < FishLanding.StrandSubmerged;
+
+            strandTimer = condition ? strandTimer + deltaTime : 0f;
+            float holdTime = isStranded ? FishLanding.UnstrandExitTime : FishLanding.StrandEnterTime;
+            if (strandTimer < holdTime)
+                return;
+
+            strandTimer = 0f;
+            isStranded = !isStranded;
+            if (isStranded)
             {
-                if (spot.IsInWater(segment.position, depth))
-                {
-                    lastInWater = segment.position;
-                    hasLastInWater = true;
-                }
-                else if (hasLastInWater)
-                {
-                    Vector3 position = new Vector3(lastInWater.x, segment.position.y, lastInWater.z);
-                    segment.previous += position - segment.position;
-                    segment.position = position;
-                    isAtShore = true;
-                }
+                // 눕는 방향: 지금 몸이 기운 쪽으로 이어서, 거의 똑바르면 무작위
+                float tilt = Vector3.Dot(transform.right, Vector3.up);
+                lieSign = Mathf.Abs(tilt) > 0.05f ? -Mathf.Sign(tilt) : (Random.value < 0.5f ? -1f : 1f);
             }
+            else
+            {
+                hasPendingFlop = false;
+            }
+        }
+
+        // 이 점 아래 수심 (m): 물이 없으면 0, 땅이 감지 범위 밖이면 무한대
+        static float GetWaterDepth(FishingLineBody.Segment segment)
+        {
+            if (segment.HasWater == false)
+                return 0f;
+            if (float.IsFinite(segment.groundHeight) == false)
+                return float.PositiveInfinity;
+
+            return Mathf.Max(0f, segment.waterHeight - segment.groundHeight);
         }
 
         // 서브스텝마다 적분 직후 (길이 제약 전): 추진력과 물 저항을 속도에 넣음
@@ -273,8 +351,22 @@ namespace ClimbGames.ProjectF
             thrust = Mathf.Clamp(thrust, 0f, maxThrust) * model.GetTailBeat(Time.fixedTime, intent.tailBeatScale) * submerged;   // 물을 밀어야 나아감
             currentThrust = thrust;
 
-            // 추진 + 물 저항 (반암시적)
-            Vector3 next = (current + facing * (thrust / mass * deltaTime)) / (1f + drag * current.magnitude * deltaTime / mass);
+            // 헤엄 범위: 위치는 막지 않고, 수면 상한 위·바닥 아래로 미는 성분만 남은 여유(몸 높이 기준)만큼 줄임
+            // (물과 같은 밀도라 관성으로 조금 넘어가도 추진이 없고, 물 밖으로 나온 만큼 잠긴 비율로 추진이 줄고 중력이 끌어내림)
+            // 실제 땅 관통은 줄 물리의 땅 접촉이 막음
+            Vector3 push = facing;
+            if (push.y > 0f)
+                push.y *= Mathf.Clamp01((surfaceLimitY - segment.position.y) / BodyHeight);
+            else
+                push.y *= Mathf.Clamp01((segment.position.y - floorY) / BodyHeight);
+
+            // 추진 + 물 저항 (반암시적) + 퍼덕임 (한 번)
+            Vector3 next = (current + push * (thrust / mass * deltaTime)) / (1f + drag * current.magnitude * deltaTime / mass);
+            if (hasPendingFlop)
+            {
+                next += pendingFlop;
+                hasPendingFlop = false;
+            }
             if (next.IsFinite() == false)
                 next = Vector3.zero;
 
@@ -282,29 +374,27 @@ namespace ClimbGames.ProjectF
             if (position.IsFinite() == false)
                 position = segment.previous.IsFinite() ? segment.previous : transform.position;
 
-            // 수면 위로는 헤엄쳐 나가지 않음, 바닥은 뚫지 않음 (위치만 막고 속도는 다음 서브스텝에 그만큼 줄어듦)
-            // 회수 중에는 줄이 들어 올리므로 제한하지 않음 (물 밖·둑 위에서는 수면 기준 바닥이 의미 없고, 지면은 줄 물리의 땅 접촉이 막음)
-            if (isPulledOut == false)
-                position.y = Mathf.Clamp(position.y, floorY, surfaceLimitY);
             segment.position = position;
             velocity = next;
         }
 
         // ----------------------------------------------------------------------
 
-        // 수면 상한·바닥 (입 높이 기준: 몸 전체가 물속에 있게 등 높이만큼 내림, 바닥이 우선)
-        void UpdateWaterRange(Vector3 position)
+        // 수면 상한·바닥 (입 높이 기준: 등 높이만큼 내리고 surfaceBreach 만큼 드러냄, 바닥이 우선)
+        // 수면 정보가 없으면(물 밖) 범위 없음: 잠긴 비율이 0 이라 추진력도 없음
+        void UpdateWaterRange(Vector3 position, bool hasWater, float surfaceY)
         {
-            if (spot == null)
+            if (spot == null || hasWater == false || float.IsFinite(surfaceY) == false)
             {
                 surfaceLimitY = float.PositiveInfinity;
                 floorY = float.NegativeInfinity;
                 return;
             }
 
-            spot.GetDepthRange(position, depth, out float topY, out float bottomY);
+            spot.GetDepthRange(position, surfaceY, depth, out float topY, out float bottomY);
+            float breach = Mathf.Clamp01(MathUtility.OrDefault(intent.surfaceBreach)) * BodyHeight;
             floorY = Mathf.Min(bottomY, topY);
-            surfaceLimitY = Mathf.Max(topY - bodyTop, floorY);
+            surfaceLimitY = Mathf.Max(topY - bodyTop + breach, floorY);
 #if UNITY_EDITOR
             debugTopY = topY;
 #endif
@@ -329,16 +419,10 @@ namespace ClimbGames.ProjectF
         void FixedUpdate()
         {
             float dt = Time.fixedDeltaTime;
+            // 줄 끝 질점을 따라감 (줄 물리는 낚시 동작 FixedUpdate 에서 풀림, 줄에서 풀리면 그 자리에 둠)
             var segment = Segment;
             if (segment != null)
-            {
-                // 줄 끝 질점을 따라감 (줄 물리는 낚시 동작 FixedUpdate 에서 풀림)
                 transform.position = segment.position;
-            }
-            else
-            {
-                SwimFree(dt);
-            }
 
             // 회수 중: 입(원점)에서 위쪽 줄 방향으로 머리가 향하게 매달림 (몸은 아래로)
             if (isPulledOut && linePoint != null)
@@ -359,37 +443,27 @@ namespace ClimbGames.ProjectF
                 return;
             }
 
+            // 땅·얕은 물: 머리는 지금 수평 방향, 등은 옆으로 천천히 눕힘, 퍼덕일 때 모델만 잠깐 덜 누움
+            if (isStranded)
+            {
+                Vector3 flat = transform.forward.FlatNormalized(facing.FlatNormalized(Vector3.forward));
+                Vector3 lieUp = Quaternion.AngleAxis(lieSign * FishLanding.LieRollAngle, flat) * Vector3.up;
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(flat, lieUp), dt * FishLanding.LieDownSpeed);
+
+                flopKick = Mathf.Max(0f, flopKick - dt * FishLanding.LieDownSpeed);
+                modelRoot.localRotation = Quaternion.AngleAxis(-lieSign * FishLanding.FlopRollKick * flopKick, Vector3.forward);
+                return;
+            }
+
+            // 물로 돌아오면 퍼덕임 연출을 되돌리고, 몸은 아래 추진 방향 회전으로 서서히 바로 섬
+            modelRoot.localRotation = Quaternion.Slerp(modelRoot.localRotation, Quaternion.identity, dt * rotationSpeed);
+
             // 보이는 몸 방향: 추진 방향 (위아래는 MaxPitch 까지)
             Vector3 look = facing;
             float maxY = Mathf.Sin(MaxPitch * Mathf.Deg2Rad);
             look.y = Mathf.Clamp(look.y, -maxY, maxY);
             if (look.sqrMagnitude > 1e-6f)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look.normalized, Vector3.up), dt * rotationSpeed);
-        }
-
-        // 줄에서 풀린 뒤: 원하는 방향·속도로 혼자 헤엄 (헤엄할 수 없는 곳으로는 안 감)
-        void SwimFree(float dt)
-        {
-            if (spot == null || model == null)
-                return;
-
-            Vector3 position = transform.position;
-            UpdateWaterRange(position);
-
-            Vector3 desired = GetDesiredDirection(position);
-            facing = Vector3.RotateTowards(facing, desired, model.TurnRate * Mathf.Deg2Rad * dt, 0f);
-            velocity = facing * MathUtility.NonNegative(intent.desiredSpeed);
-
-            Vector3 next = position + velocity * dt;
-            next.y = Mathf.Clamp(next.y, floorY, surfaceLimitY);
-
-            isAtShore = spot.IsInWater(next, depth) == false;
-            if (isAtShore)
-            {
-                next.x = position.x;
-                next.z = position.z;
-            }
-            transform.position = next;
         }
 
 #if UNITY_EDITOR
@@ -419,7 +493,7 @@ namespace ClimbGames.ProjectF
             // 상태, 스태미나, 추진력
             Vector3 labelPosition = position + Vector3.up * 0.3f;
             UnityEditor.Handles.Label(labelPosition, model != null
-                ? $"{intent.state}  {model.Stamina:P0}  {currentThrust / FishingPhysics.KgToNewton:0.00}kg"
+                ? $"{intent.state}{(isStranded ? " (stranded)" : "")}  {model.Stamina:P0}  {currentThrust / FishingPhysics.KgToNewton:0.00}kg"
                 : intent.state.ToString());
         }
 #endif
