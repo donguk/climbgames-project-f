@@ -1,7 +1,6 @@
 ﻿
 using R3;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace ClimbGames.ProjectF
 {
@@ -22,31 +21,20 @@ namespace ClimbGames.ProjectF
                 Events.Receive<FishingEvent.OnCastingStarted>().Subscribe(_ => fsm.ChangeState(FishingState.Casting)).AddTo(this);
             }
 
+            // Idle 진입 때 (처음, 회수 후 복귀 포함)와 캐스팅 타입이 바뀔 때: 채비를 대기 자세로
+            // 피칭은 왼손이 바늘 위 줄을 잡고, 오버헤드는 손을 놓고 줄을 짧게 감음
             void ChangeCastingMotion(CastingType type)
             {
                 Actor.Character.SetParameter(FishingAnimation.CastingType, (int)type);
-                Events.Publish(new FishingEvent.OnCastingTypeChanged() { type = type, leftHandle = Actor.Character.LeftHandle });
-            }
 
+                FishingRig rig = Actor.Rig;
+                rig.DetachFish();
+                rig.ClearEndPull();
+                rig.SetRetrieveSpeed(0f);
+                if (type != CastingType.Pitching || rig.HoldByHand(Actor.Character.LeftHandle) == false)
+                    rig.ReleaseHand();
 
-            protected override void OnFixedUpdate()
-            {
-                base.OnFixedUpdate();
-
-                float reelingValue = Input.Reel;
-                if (reelingValue > 0f)
-                {
-                    if (Keyboard.current != null && Keyboard.current.ctrlKey.isPressed)
-                    {
-                        Actor.Line.Release(reelingValue * Time.fixedDeltaTime);
-                    }
-                    else
-                    {
-                        // 릴 감기
-                        if (Actor.Line.TotalLength > 1f)
-                            Actor.Line.Reeling(reelingValue * Time.fixedDeltaTime);
-                    }
-                }
+                Events.Publish(new FishingEvent.OnCastingTypeChanged() { type = type });
             }
         }
     }

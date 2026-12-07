@@ -4,13 +4,13 @@ namespace ClimbGames.ProjectF
 {
     /// <summary>
     /// 낚시대 본 체인을 회전시켜 초릿대 휨을 표현한다.
-    /// 팁의 움직임(관성, 떨림, 채비 무게, 입질, 피칭 당김)은 줄 물리(FishingLineBody)가 팁을 스프링에 묶인 질점으로 같이 푼다.
+    /// 팁의 움직임(관성, 떨림, 채비 무게, 입질, 피칭 당김)은 채비 물리(RigSimulation 의 RodModel)가 팁을 스프링에 묶인 노드로 같이 푼다.
     /// 이 컴포넌트는
-    /// - 팁 앵커를 준다: 그립 자세 + 정적 휨(로드 자중, Fighting 게임 텐션 SetLoad)만 반영한 목표 팁 위치 (지금 휜 각도는 쓰지 않음)
-    /// - 팁 스프링 속성을 준다
-    /// - 줄이 푼 팁 위치에 맞춰 본을 휜다 (메시 팁이 줄 팁과 같은 방향이 되도록 총 휨 각을 역산)
+    /// - 로드 자세를 준다 (GetRodPose): 그립, 로드 축, 정적 휨(로드 자중)만 반영한 팁 앵커 (지금 휜 각도는 쓰지 않음)
+    /// - 로드 값을 준다 (GetRodSettings): 휨 스프링, 팁 진동수·감쇠, 휜 각도별 그립 ~ 팁 거리 표
+    /// - 물리가 푼 팁 위치에 맞춰 본을 휜다 (FollowTip)
     /// </summary>
-    public class FishingRodBender : MonoBehaviour, IRodTip
+    public class FishingRodBender : MonoBehaviour
     {
         private const int TableSize = 128;
 
@@ -24,12 +24,10 @@ namespace ClimbGames.ProjectF
         [Header("Static Bend")]
         [Tooltip("로드 전체가 휠 수 있는 최대 각도 (deg)")]
         [SerializeField, Range(1f, 120f)] private float maxBendAngle = 90f;
-        [Tooltip("Fighting 게임 텐션 1 일 때 휨 각도 (deg)")]
-        [SerializeField, Range(0f, 120f)] private float tensionBendAngle = 75f;
         [Tooltip("로드 자체 무게에 의한 처짐 (deg, 로드가 수평일 때). 채비 무게는 줄 물리로 들어감")]
         [SerializeField, Range(0f, 30f)] private float gravityBendAngle = 3f;
 
-        [Header("Tip Spring (줄 물리에서 풂)")]
+        [Header("Tip Spring (채비 물리에서 풂)")]
         [Tooltip("하중 없을 때 팁 고유 진동수 (Hz). 높을수록 빠르고 가볍게 떨림")]
         [SerializeField, Range(0.5f, 8f)] private float tipFrequency = 3.2f;
         [Tooltip("감쇠비. 낮을수록 오래 떨림")]
@@ -40,6 +38,8 @@ namespace ClimbGames.ProjectF
         [SerializeField, Min(0.01f)] private float referenceTension = 0.1f;
         [Tooltip("기준 하중일 때 휨 각도 (deg). 하중이 커질수록 maxBendAngle 까지 포화")]
         [SerializeField, Range(0.5f, 60f)] private float referenceBendAngle = 12f;
+        [Tooltip("팁 유효 질량 상한 (kg). 0 이면 상한 없음 (진동수와 휨 세기로 정해진 값 그대로)")]
+        [SerializeField, Range(0f, 2f)] private float maxTipMass = 0f;
 
         private Quaternion[] initialRotations;
         private float[] weights;
@@ -47,20 +47,24 @@ namespace ClimbGames.ProjectF
         private Vector2[] tipTable;         // 총 휨 각 θ(0 ~ maxBendAngle) → 루트 로컬 (횡, 축) 팁 위치
         private float[] polarTable;         // θ → 팁 위치각 (deg)
         private float[] radiusByPolarLocal; // 위치각 0 ~ maxPolar 균등 간격 → 그립 ~ 팁 거리 (루트 로컬)
-        private float[] radiusByPolarWorld; // 위 표에 루트 스케일을 곱한 값 (줄 물리에 넘김)
+        private float[] radiusByPolarWorld; // 위 표에 루트 스케일을 곱한 값 (채비 물리에 넘김)
         private float radiusScale = -1f;    // radiusByPolarWorld 를 만들 때의 루트 스케일
         private float maxPolar;             // 최대 휨일 때 팁 위치각 (deg)
         private bool isCached;
 
-        private Vector3 loadDirection;
-        private float loadTension;
-        private Vector3 lineDirection;      // 팁 → 다음 줄 점 (월드), zero 면 휨 한계 없음
+        // 로드 정역학으로 만든 휨 표 (없으면 null: bendCurve 로 나눈 옛 표를 씀)
+        private RodProfile profile;
+        private float profileScale = 1f;    // profile 을 만들 때의 루트 스케일 (profile 은 월드 단위)
+        private float[] profileOffsets;     // profile 에 넘긴 마디 위치 (월드 단위)
+        private float[] profileAngles;      // 마디별 휨 각 (deg), FollowTip 이 채움
 
         private Vector2 bend;               // 루트 로컬 (x, z) 평면의 총 휨 벡터 (deg)
 
         public Vector2 CurrentBend => bend;
         public float CurrentBendAngle => bend.magnitude;
         public Transform PoleTip => poleTip;
+        /// <summary>휨 표 (SetRodSpec 으로 만듦, 없으면 null)</summary>
+        public RodProfile Profile => profile;
 
         void Awake()
         {
@@ -91,9 +95,32 @@ namespace ClimbGames.ProjectF
             Transform tip = poleTip != null ? poleTip : (last.childCount > 0 ? last.GetChild(0) : last);
             boneOffsets[bones.Length] = root.InverseTransformPoint(tip.position).y;
 
+            WarnIfOffAxis(tip);
+
             CacheWeights();
             isCached = true;
             BuildTables();
+        }
+
+        // 휨 모델은 쉬는 자세에서 본·팁이 루트 로컬 Y 축 위에 일렬이라고 보고 Y 거리만 씀
+        // 옆(x·z)으로 벗어나 있으면 계산용 팁과 메시 팁(poleTip)이 그만큼 어긋남
+        private void WarnIfOffAxis(Transform tip)
+        {
+            const float Tolerance = 0.001f;   // m
+            for (int i = 0; i <= bones.Length; ++i)
+            {
+                Transform target = i < bones.Length ? bones[i] : tip;
+                if (target == null)
+                    continue;
+
+                Vector3 local = root.InverseTransformPoint(target.position);
+                float lateral = root.TransformVector(new Vector3(local.x, 0f, local.z)).magnitude;
+                if (lateral > Tolerance)
+                {
+                    Debug.LogWarning($"[FishingRodBender] {target.name} 이 로드 축(루트 로컬 Y)에서 {lateral * 1000f:F1}mm 벗어나 있음: 휨 모델은 축 위 일렬을 가정함, 줄 시작점이 메시와 어긋나 줄이 떨릴 수 있음");
+                    return;
+                }
+            }
         }
 
         // 본 정보가 준비됐는지: 아직이면 지금 준비를 시도 (Awake 전에 불리거나 에디터에서 Awake 없이 쓸 때), root·bones 가 없으면 false
@@ -146,7 +173,7 @@ namespace ClimbGames.ProjectF
                 polarTable[i] = Mathf.Atan2(tipTable[i].x, tipTable[i].y) * Mathf.Rad2Deg;
             }
 
-            // 위치각 → 팁 반지름 (줄 물리가 팁을 휜 로드가 닿을 수 있는 궤적 위에 묶을 때 씀, ApplyTip 과 같은 변환)
+            // 위치각 → 팁 반지름 (채비 물리가 팁을 휜 로드가 닿을 수 있는 궤적 위에 묶을 때 씀, FollowTip 과 같은 변환)
             maxPolar = polarTable[TableSize - 1];
             radiusByPolarLocal = new float[TableSize];
             for (int k = 0; k < TableSize; ++k)
@@ -165,20 +192,8 @@ namespace ClimbGames.ProjectF
             return Mathf.Lerp(polarTable[i], polarTable[i + 1], f - i);
         }
 
-        // 총 휨 각 한계: 끝 접선(= 총 휨 각)은 줄이 당기는 방향을 넘어서 돌지 않음
-        // 로드 축(그립 로컬 +Y)과 팁 구간 줄 방향 사이 각도까지, 줄 방향이 없으면 maxBendAngle
-        private float GetLineBendLimit()
-        {
-            if (lineDirection.sqrMagnitude < 1e-8f)
-                return maxBendAngle;
-
-            Vector3 local = root.InverseTransformDirection(lineDirection);
-            float angle = Vector3.Angle(Vector3.up, local);
-            return float.IsFinite(angle) ? Mathf.Min(maxBendAngle, angle) : maxBendAngle;
-        }
-
         // 루트 스케일이 바뀔 때만 월드 반지름 표를 다시 만듦 (매 프레임 할당하지 않음)
-        // 균등 스케일을 가정함 (x·z 와 y 스케일이 다르면 ApplyTip 메시 팁과 어긋나 SnapTip 이 팁 구간을 늘림)
+        // 균등 스케일을 가정함 (x·z 와 y 스케일이 다르면 메시 팁과 어긋남)
         private float[] GetRadiusByPolarWorld()
         {
             if (radiusByPolarLocal == null)
@@ -234,82 +249,141 @@ namespace ClimbGames.ProjectF
                 this.referenceBendAngle = Mathf.Clamp(referenceBendAngle, 0.5f, maxBendAngle * 0.95f);
         }
 
-        /// <summary>Fighting 게임 텐션: 줄이 당기는 방향(월드)과 텐션(0~1)</summary>
-        public void SetLoad(Vector3 worldDirection, float tension01)
-        {
-            loadDirection = worldDirection;
-            loadTension = Mathf.Clamp01(float.IsNaN(tension01) ? 0f : tension01);
-        }
-
-        public void ClearLoad()
-        {
-            loadDirection = Vector3.zero;
-            loadTension = 0f;
-        }
-
         public void ResetBend()
         {
-            ClearLoad();
             bend = Vector2.zero;
             ApplyBones();
         }
 
-        // IRodTip ---------------------------------------------------------------
+        // 채비 물리(RigSimulation, RodModel)용 보기 전용 경로 ---------------------
+        // 팁의 움직임은 RodModel 이 풀고, 이 컴포넌트는 값을 주고 푼 팁 위치에 맞춰 본을 휨
 
-        public void SetLineDirection(Vector3 direction)
-        {
-            lineDirection = direction.IsFinite() ? direction : Vector3.zero;
-        }
-
-        // ① 정적 휨 각도: 로드 자중 + Fighting 게임 텐션 (그립 로컬 x·z, deg) — 줄·관성으로 지금 휜 각도는 쓰지 않음
-        // ② BendToLocalTip: 본 체인 표(tipTable)에서 그 각도일 때 그립 로컬 팁 위치 (0 이면 곧은 로드 끝)
-        // ③ root.TransformPoint: 그립의 지금 위치·회전으로 월드 변환
-        public Vector3 GetTipAnchor()
-        {
-            if (!EnsureCached())
-                return poleTip != null ? poleTip.position : transform.position;
-
-            Vector2 staticBend = Vector2.ClampMagnitude(GetLoadBend() + GetGravityBend(), maxBendAngle);
-            return root.TransformPoint(BendToLocalTip(staticBend));
-        }
-
-        public FishingLineBody.TipSpring GetTipSpring()
+        /// <summary>로드 값: 휨 스프링(힘 표 또는 기준 하중·처짐), 팁 진동수·감쇠, 휜 각도별 그립 ~ 팁 거리 표. 본 정보가 없으면 default (RodModel.Configure 가 false)</summary>
+        public RodSettings GetRodSettings()
         {
             if (!EnsureCached())
                 return default;
 
-            Vector2 rest = tipTable[0];
-            return new FishingLineBody.TipSpring()
+            // 휨 표가 있으면 힘 곡선과 거리 표를 모두 거기서 가져옴 (FollowTip 이 같은 표로 본을 휘므로 메시 팁과 맞음)
+            if (profile != null)
             {
-                enabled = true,
+                return new RodSettings()
+                {
+                    referenceForce = profile.PowerForce,
+                    referenceDeflection = profile.PowerDeflection,
+                    maxDeflection = profile.MaxDeflection,
+                    frequency = tipFrequency,
+                    dampingRatio = dampingRatio,
+                    airDrag = airDrag,
+                    maxTipMass = maxTipMass,
+                    forceByDeflection = profile.ForceByDeflection,
+                    reachByAngle = profile.ReachByAngle,
+                    reachAngleRange = profile.MaxAngle,
+                };
+            }
+
+            // 표(tipTable)는 루트 로컬 단위라 처짐 거리에도 루트 스케일을 곱함 (거리 표 GetRadiusByPolarWorld 와 같은 단위)
+            float scale = Mathf.Abs(root.lossyScale.y);
+            Vector2 rest = tipTable[0];
+            return new RodSettings()
+            {
+                referenceForce = referenceTension,
+                referenceDeflection = Vector2.Distance(SampleTip(Mathf.Min(referenceBendAngle, maxBendAngle * 0.95f)), rest) * scale,
+                maxDeflection = Vector2.Distance(SampleTip(maxBendAngle), rest) * scale,
                 frequency = tipFrequency,
                 dampingRatio = dampingRatio,
                 airDrag = airDrag,
-                referenceForce = referenceTension,
-                referenceDistance = Vector2.Distance(SampleTip(Mathf.Min(referenceBendAngle, maxBendAngle * 0.95f)), rest),
-                maxDistance = Vector2.Distance(SampleTip(maxBendAngle), rest),
-                pivot = root.position,
-                axis = root.up,
-                radiusByPolar = GetRadiusByPolarWorld(),
-                tablePolarRange = maxPolar,
-                maxPolar = BendToPolar(GetLineBendLimit()),   // 줄 방향을 넘어서 휘지 않는 팁 위치각
+                maxTipMass = maxTipMass,
+                reachByAngle = GetRadiusByPolarWorld(),
+                reachAngleRange = maxPolar,
             };
         }
 
-        public Vector3 ApplyTip(Vector3 simulatedTip)
+        /// <summary>
+        /// 로드 스펙으로 휨 표를 만듦 (로드를 마디마다 강성이 다른 막대로 본 정역학, RodProfile).
+        /// lightForce(N, 적정 채비 무게)에서 팁이 로드 길이 × RodLightDeflectionRatio, powerForce(N, 파워)에서 로드 길이 × RodPowerDeflectionRatio 만큼 처짐.
+        /// 만들지 못하면 false (bendCurve 로 나눈 옛 표와 SetPower 값을 그대로 씀). 루트 스케일이 바뀌면 다시 불러야 함.
+        /// </summary>
+        public bool SetRodSpec(float lightForce, float powerForce)
+        {
+            profile = null;
+            if (!EnsureCached())
+                return false;
+
+            float scale = Mathf.Abs(root.lossyScale.y);
+            if (MathUtility.IsPositive(scale) == false)
+                return false;
+
+            if (profileOffsets == null || profileOffsets.Length != boneOffsets.Length)
+                profileOffsets = new float[boneOffsets.Length];
+            for (int i = 0; i < boneOffsets.Length; ++i)
+                profileOffsets[i] = boneOffsets[i] * scale;
+            if (profileAngles == null || profileAngles.Length != bones.Length)
+                profileAngles = new float[bones.Length];
+
+            float length = profileOffsets[profileOffsets.Length - 1];
+            profile = RodProfile.Create(profileOffsets, lightForce, length * FishingPhysics.RodLightDeflectionRatio, powerForce, length * FishingPhysics.RodPowerDeflectionRatio);
+            profileScale = scale;
+            return profile != null;
+        }
+
+        /// <summary>로드 자세: 그립 위치, 로드 축, 휘지 않았을 때의 팁 위치(정적 휨만 반영한 앵커). 본 정보가 없으면 false</summary>
+        public bool GetRodPose(out Vector3 grip, out Vector3 axis, out Vector3 anchor)
         {
             if (!EnsureCached())
-                return simulatedTip;
+            {
+                grip = transform.position;
+                axis = transform.up;
+                anchor = poleTip != null ? poleTip.position : transform.position;
+                return false;
+            }
 
-            Vector3 local = root.InverseTransformPoint(simulatedTip);
+            grip = root.position;
+            axis = root.up;
+            anchor = profile != null ? GetProfileAnchor() : root.TransformPoint(BendToLocalTip(GetStaticBend()));
+            return true;
+        }
+
+        // 휨 표를 쓸 때의 앵커: 정적 휨(로드 자중)의 팁 위치각은 옛 표에서 구하고, 그립 ~ 팁 거리는 휨 표에서 구함
+        // (RodModel 의 길이 방향 스프링이 같은 표로 팁을 잡으므로, 앵커가 그 궤적 위에 있어야 두 스프링이 서로 당기지 않음)
+        private Vector3 GetProfileAnchor()
+        {
+            Vector2 staticBend = GetStaticBend();
+            float angle = staticBend.magnitude;
+            float polar = BendToPolar(angle);
+            float reach = profile.GetReach(polar) / profileScale;
+            if (angle < 1e-4f)
+                return root.TransformPoint(new Vector3(0f, reach, 0f));
+
+            Vector2 direction = staticBend / angle;
+            float across = Mathf.Sin(polar * Mathf.Deg2Rad) * reach;
+            return root.TransformPoint(new Vector3(direction.x * across, Mathf.Cos(polar * Mathf.Deg2Rad) * reach, direction.y * across));
+        }
+
+        /// <summary>
+        /// 물리가 푼 팁 위치에 맞춰 본을 휨. 줄 방향 한계는 쓰지 않음.
+        /// 휨 표가 있으면 팁 위치각에 맞는 마디별 휨 각을 줌 (가벼운 하중은 팁 쪽만, 무거운 하중은 허리까지 휨),
+        /// 없으면 메시 팁이 그 위치와 같은 방향이 되게 총 휨 각을 역산해 bendCurve 비율로 나눔.
+        /// </summary>
+        public void FollowTip(Vector3 tip)
+        {
+            if (!EnsureCached() || tip.IsFinite() == false)
+                return;
+
+            Vector3 local = root.InverseTransformPoint(tip);
             Vector2 lateral = new Vector2(local.x, local.z);
             float lateralLength = lateral.magnitude;
 
             if (lateralLength > 1e-6f && float.IsNaN(lateralLength) == false)
             {
-                // 줄 물리 투영이 같은 한계로 이미 막으므로 보통 같은 값 (안전망)
                 float polar = Mathf.Atan2(lateralLength, local.y) * Mathf.Rad2Deg;
-                bend = lateral / lateralLength * Mathf.Min(PolarToBend(polar), GetLineBendLimit());
+                if (profile != null)
+                {
+                    FollowProfile(lateral / lateralLength, polar);
+                    return;
+                }
+
+                bend = lateral / lateralLength * PolarToBend(polar);
             }
             else
             {
@@ -317,7 +391,22 @@ namespace ClimbGames.ProjectF
             }
 
             ApplyBones();
-            return poleTip != null ? poleTip.position : simulatedTip;
+        }
+
+        // 휨 표에서 팁 위치각(deg)의 마디별 휨 각을 가져와 본에 적용 (direction 루트 로컬 x·z 의 휨 방향)
+        private void FollowProfile(Vector2 direction, float polar)
+        {
+            profile.GetBendAngles(polar, profileAngles);
+
+            float total = 0f;
+            Vector3 axis = Vector3.Cross(Vector3.up, new Vector3(direction.x, 0f, direction.y));
+            for (int i = 0; i < bones.Length; ++i)
+            {
+                total += profileAngles[i];
+                if (bones[i] != null)
+                    bones[i].localRotation = Quaternion.AngleAxis(profileAngles[i], axis) * initialRotations[i];
+            }
+            bend = direction * total;
         }
 
         // ----------------------------------------------------------------------
@@ -333,17 +422,10 @@ namespace ClimbGames.ProjectF
             return new Vector3(direction.x * tip.x, tip.y, direction.y * tip.x);
         }
 
-        private Vector2 GetLoadBend()
+        // 정적 휨 각도 (루트 로컬 x·z, deg): 로드 자중. 줄·관성으로 지금 휜 각도는 쓰지 않음.
+        private Vector2 GetStaticBend()
         {
-            if (loadTension <= 0f || loadDirection.sqrMagnitude < 1e-6f)
-                return Vector2.zero;
-
-            Vector3 local = root.InverseTransformDirection(loadDirection);
-            Vector2 perpendicular = new Vector2(local.x, local.z);
-            if (perpendicular.sqrMagnitude < 1e-6f)
-                return Vector2.zero;
-
-            return perpendicular.normalized * (loadTension * tensionBendAngle);
+            return Vector2.ClampMagnitude(GetGravityBend(), maxBendAngle);
         }
 
         private Vector2 GetGravityBend()

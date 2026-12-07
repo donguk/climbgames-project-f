@@ -18,8 +18,8 @@ namespace ClimbGames.ProjectF
                 Fish.Despawn();
 
                 // 물고기가 bite 가능한 경우 접근
-                Events.Receive<FishingEvent.OnHookGrounded>().Subscribe(_ => fsm.ChangeState(FishLifeState.Lured)).AddTo(this);
-                Events.Receive<FishingEvent.OnBobberLandedWater>().Subscribe(_ => fsm.ChangeState(FishLifeState.Lured)).AddTo(this);
+                //Events.Receive<FishingEvent.OnHookGrounded>().Subscribe(_ => fsm.ChangeState(FishLifeState.Lured)).AddTo(this);
+                //Events.Receive<FishingEvent.OnBobberLandedWater>().Subscribe(_ => fsm.ChangeState(FishLifeState.Lured)).AddTo(this);
             }
         }
     }

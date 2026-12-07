@@ -31,11 +31,9 @@ namespace ClimbGames.ProjectF
                 // 이동
                 Actor.Character.UpdatePosition(Input.Movement, Time.fixedDeltaTime);
 
-                // 라인 업데이트 (로드 팁 휨도 같이 풂)
-                Actor.Line.UpdateLine(Time.fixedDeltaTime);
-
-                // 줄 길이 기록 (값이 바뀔 때만 구독자에게 알림, 상태가 이 뒤에 감고 푼 양은 다음 스텝에 반영)
-                Model.SetLineLength(Actor.Line.TotalLength);
+                // 채비 물리(FishingRig)는 이 뒤에 자기 FixedUpdate 에서 풀림: 여기서 읽는 줄 길이·장력은 지난 스텝 값
+                // 줄 길이 기록 (값이 바뀔 때만 구독자에게 알림)
+                Model.SetLineLength(Actor.Rig.LineLength);
             }
         }
     }

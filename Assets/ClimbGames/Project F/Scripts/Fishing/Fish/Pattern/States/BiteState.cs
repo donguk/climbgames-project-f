@@ -4,10 +4,13 @@ namespace ClimbGames.ProjectF
 {
     public partial class FishPatternStateMachine
     {
-        // 입질 클립: 물고기가 바늘을 당김 (찌가 수면에 떠 있을 때만, 찌의 잠김·기울기는 줄 물리가 만듦)
+        // 입질 클립: 물고기가 바늘을 당김 (채비가 물에 있을 때만, 찌의 잠김·기울기와 로드 팁의 떨림은 채비 물리가 만듦)
         // 바늘을 문 물고기(HookedFish)가 아직 없어도 동작
         public class BiteState : PatternStateBase
         {
+            // 당김 상한 (kg): 옛 줄 물리에서 가벼운 바늘 점이 튀지 않게 두었던 값을 그대로 둠
+            private const float MaxPullLoad = 0.05f;
+
             private Vector3 pullDirection;
 
             // 생애 단계의 BiteState 와 FSM 로그에서 구분
@@ -30,17 +33,19 @@ namespace ClimbGames.ProjectF
 
             protected override bool OnProgress(float t)
             {
-                if (Data != null && Data.pull != null && Actor.Bobber.IsFloating)
-                    Actor.Hook.SetPull(pullDirection, Data.pull.Evaluate(t));
+                // 클립 값은 kg 무게 환산 → N
+                FishingRig rig = Actor.Rig;
+                if (Data != null && Data.pull != null && rig.IsInWater)
+                    rig.SetEndPull(pullDirection, Mathf.Clamp(MathUtility.OrDefault(Data.pull.Evaluate(t), 0f), -MaxPullLoad, MaxPullLoad) * FishingPhysics.KgToNewton);
                 else
-                    Actor.Hook.ClearPull();
+                    rig.ClearEndPull();
 
                 return false;
             }
 
             protected override void OnExit()
             {
-                Actor.Hook.ClearPull();
+                Actor.Rig.ClearEndPull();
             }
 
             // 입질 당김 방향: 랜덤 방위를 pullAngle 만큼 아래로 기울인 단위벡터

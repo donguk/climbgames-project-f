@@ -9,6 +9,7 @@ namespace ClimbGames.ProjectF
         private readonly int id;
         private readonly FishModel fish;    // 소유는 FishController, 여기서는 상태·UI 가 읽을 참조만 공개
         private readonly FishingGear gear;  // 지금 쓰는 줄·릴·로드
+        private RigSetup rig = RigSetup.CreateBobberRig();   // 지금 쓰는 채비 (줄에 단 장비 조합)
         private readonly FishingInput input = new FishingInput();
         private readonly LineTensionModel tension = new LineTensionModel();
 
@@ -21,6 +22,7 @@ namespace ClimbGames.ProjectF
         public int ID => id;
         public FishModel Fish => fish;
         public FishingGear Gear => gear;
+        public RigSetup Rig => rig;
         public FishingInput Input => input;
         public LineTensionModel Tension => tension;
         public ReadOnlyReactiveProperty<float> LineLength => lineLength;
@@ -64,6 +66,13 @@ namespace ClimbGames.ProjectF
         public void SetDragWarning(float kg)
         {
             dragWarningKg = MathUtility.PositiveOr(kg, float.MaxValue);
+        }
+
+        // 채비를 바꿈: 다음에 채비를 만들 때(FishingActor.Initialize)부터 적용
+        public void SetRig(RigSetup value)
+        {
+            if (value != null)
+                rig = value;
         }
 
         public void SetLineLength(float value)

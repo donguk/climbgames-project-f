@@ -1,13 +1,12 @@
-﻿
+﻿using R3;
 using UnityEngine;
-using R3;
 
 namespace ClimbGames.ProjectF
 {
     public partial class FishingStateMachine
     {
-        // 파이팅: 물고기는 줄 끝 질점이라 줄 물리가 장력·드랙·로드 휨을 같이 품
-        // 여기서는 드랙 한계(노브)를 넘기고, 감기 입력으로 줄 길이를 줄이고, 장력 판정을 갱신
+        // 파이팅: 물고기는 줄 끝 노드라 채비 물리가 장력·드랙·로드 휨을 같이 품
+        // 여기서는 드랙 한계(노브)와 감기 속도를 릴에 넘기고, 장력 판정을 갱신
         public class FightingState : FishingStateBase
         {
             private const float MinDragForce = 0.01f;   // 드랙 노브를 다 풀었을 때 (N)
@@ -21,6 +20,9 @@ namespace ClimbGames.ProjectF
                 // 데이터 초기화
                 Tension.Reset();
 
+                // 던진 직후(프리스풀)에 물었으면 프리스풀을 끝내고 드랙으로
+                Actor.Rig.StopCast();
+
                 // 물고기 도망
                 Events.Receive<FishingEvent.OnFishFlee>().Subscribe(_ => fsm.ChangeState(FishingState.Waiting)).AddTo(this);
 
@@ -30,34 +32,34 @@ namespace ClimbGames.ProjectF
 
             protected override void OnExit()
             {
-                Actor.Rod.ClearLoad();
-                Actor.Line.Body.SetTensionRelease(0f);
+                FishingRig rig = Actor.Rig;
+                rig.SetRetrieveSpeed(0f);
+                rig.SetDrag(Actor.Reel.DragForce);
                 Tension.Clear();
             }
 
             protected override void OnFixedUpdate()
             {
-                FishingLine line = Actor.Line;
+                FishingRig rig = Actor.Rig;
 
-                // 드랙 한계는 줄 물리(아래 base 에서 푸는) 안에서 동작: 장력이 드랙 힘을 넘으면 넘은 만큼 팁에서 줄이 풀림
-                // 노브는 파이팅 중에도 바뀌므로 매 스텝 넘김
-                // (노브 0 이 "드랙 없음 = 잠금" 이 되지 않게 아주 작은 값으로)
-                line.Body.SetTensionRelease(Mathf.Max(MinDragForce, Actor.Reel.DragForce));
+                // 드랙 한계는 채비 물리의 릴 안에서 동작: 장력이 드랙 힘을 넘으면 넘은 만큼 팁에서 줄이 풀림
+                // 노브는 파이팅 중에도 바뀌므로 매 스텝 넘김 (노브 0 에서도 아주 작은 저항은 남김)
+                rig.SetDrag(Mathf.Max(MinDragForce, Actor.Reel.DragForce));
+
+                // 감기: 릴이 줄 길이를 줄임 (드랙이 미끄러지는 중이면 그만큼 다시 풀려 나가 결과적으로 덜 감김)
+                rig.SetRetrieveSpeed(Mathf.Max(0f, Input.Reel) * Actor.Reel.RetrieveSpeed);
 
                 base.OnFixedUpdate();
 
                 if (Fish.Body == null)
                     return;
 
-                // 텐션: 이번 Step 팁 장력 최대값 (N, 짧은 충격까지)
-                Tension.Tick(Time.fixedDeltaTime, line.Body.Tip.LowerTension, line.Body.ReleasedLength, Actor);
+                // 텐션: 지난 스텝의 팁 쪽 구간 장력 최대값 (N, 짧은 충격까지)과 드랙으로 풀린 길이
+                RigSnapshot snapshot = rig.Snapshot;
+                float tipTension = snapshot.TensionPeaks.Count > 0 ? snapshot.TensionPeaks[0] : 0f;
+                Tension.Tick(Time.fixedDeltaTime, tipTension, snapshot.ReleasedLength, Model.Gear.BreakForce);
 
-                // 감기: 줄 길이를 줄임 (드랙이 미끄러지는 중이면 그만큼 다시 풀려 나가 결과적으로 덜 감김)
-                float reelingValue = Input.Reel;
-                if (reelingValue > 0f)
-                    line.Reeling(reelingValue * Actor.Reel.RetrieveSpeed * Time.fixedDeltaTime);
-
-                // 로드 휨은 줄 물리의 팁 스프링이 실제 장력으로 만듦 (따로 SetLoad 하지 않음)
+                // 로드 휨은 채비 물리의 로드 스프링이 실제 장력으로 만듦
             }
         }
     }

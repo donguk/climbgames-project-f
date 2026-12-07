@@ -14,6 +14,7 @@ namespace ClimbGames.ProjectF
 
         private FishSpec spec;
         private float stamina;                  // 0~1
+        private float taut;                     // 0~1, 줄 당김 세기 (HookedState 가 매 물리 스텝 갱신, 디버그 표시)
         private float noiseSeed;
 
         private ReactiveProperty<bool> isHooked = new ReactiveProperty<bool>();
@@ -21,6 +22,7 @@ namespace ClimbGames.ProjectF
 
         public FishSpec Spec => spec;
         public float Stamina => stamina;
+        public float Taut => taut;
         public ReadOnlyReactiveProperty<bool> IsHooked => isHooked;
         public ReadOnlyReactiveProperty<FishPatternState> PatternType => patternType;
 
@@ -74,13 +76,21 @@ namespace ClimbGames.ProjectF
         public void Begin()
         {
             stamina = 1f;
+            taut = 0f;
             isHooked.Value = true;
         }
 
         // 회수·도망
         public void End()
         {
+            taut = 0f;
             isHooked.Value = false;
+        }
+
+        // 줄 당김 세기 (0~1, FishingGearBalance.EvaluateTaut): 1 이면 스태미나 대응 보너스 최대
+        public void SetTaut(float value)
+        {
+            taut = float.IsFinite(value) ? Mathf.Clamp01(value) : 0f;
         }
 
         public void SetPatternType(FishPatternState state)

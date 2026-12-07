@@ -42,7 +42,7 @@ namespace ClimbGames.ProjectF
             // 휴식 깨기: 물고기 줄 점 장력이 기준 장력 × RestBreakTensionRatio 이상 (장력은 드랙에서 멈추므로 장비·물고기 힘과 관계없이 닿을 수 있음)
             bool IsRestBreak()
             {
-                float reference = FishingGearBalance.GetReferenceForce(Actor.Reel.DragForce, Actor.Line.BreakForce);
+                float reference = FishingGearBalance.GetReferenceForce(Actor.Reel.DragForce, Gear.BreakForce);
                 return MathUtility.NonNegative(Fish.LineTension) >= reference * RestBreakTensionRatio;
             }
         }

@@ -53,7 +53,11 @@ namespace ClimbGames.ProjectF
         public void Despawn()
         {
             if (body != null)
+            {
+                // 줄 끝 노드를 바늘로 되돌린 뒤 없앰
+                body.Unbind();
                 Object.Destroy(body.gameObject);
+            }
 
             model.End();
             pattern.Dispose();

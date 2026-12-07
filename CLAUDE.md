@@ -4,7 +4,7 @@
 - **장르:** 3D 낚시 시뮬레이션
 - **핵심 메커니즘:** 
   - 3D 공간 월드에서 낚시포인트로 이동, 뷰 전환 후 1인칭으로 낚시
-  - **Verlet Integration** 기반의 로프 물리 및 장력(Tension) 시스템
+  - **채비 물리:** 노드(로드 팁·찌·봉돌·바늘·물고기)와 그 사이 줄 구간을 XPBD 로 푸는 순수 C# 코어. 줄 장력·드랙·로드 휨이 결과로 나옴 (설계: `Docs/Design/rig-physics.md`)
   - **FSM(Finite State Machine)** 기반의 캐릭터 및 물고기 행동 패턴 제어
 
 ## 기술 스택
@@ -33,38 +33,44 @@
 - 계획에는 바꿀 파일, 바꿀 내용, 확인 방법을 적는다.
 - 승인 후 작업 중 계획과 크게 달라지면 멈추고 다시 확인받는다.
 - 질문 답변·조사·읽기만 하는 작업은 계획 없이 바로 한다.
+- 채비 물리(`Scripts/Fishing/Rig/`, `FishingRig`, 화면 줄, 로드 휨)를 바꾸거나 그 위에 기능을 올릴 때는 `Docs/Design/rig-physics.md` 를 먼저 읽고, 구조·한계·기준 값이 달라지면 그 문서도 함께 고친다.
 
 ## 작업 기록
-- 코드·데이터를 바꾼 작업을 마무리할 때 `work-logger` 서브 에이전트를 호출한다.
-- 호출 프롬프트에 목표, 한 일, 결정과 이유, 빠지거나 미룬 작업과 이유를 넣는다.
+- 사용자가 요청한 작업 전체가 끝났다고 할 때(예: "끝", "마무리", "기록해줘") 한 번만 `work-logger` 서브 에이전트를 호출한다. 작업 도중 대화마다 호출하지 않는다.
+- 끝났는지 애매하면 호출하지 않는다.
+- 호출 프롬프트에 목표, 한 일, 결정과 이유, 사용자가 나중으로 미룬 작업과 이유를 넣는다 (고르지 않은 선택지는 결정과 이유에).
 - 질문 답변·조사만 한 경우는 기록하지 않는다.
 - 작업을 시작할 때 `Docs/Backlog.md` 에 관련 항목이 있으면 참고한다.
 
 ## 폴더 구조 및 설명
 ```text
 Docs/
+├── Design/                         # 설계 문서 (rig-physics.md: 채비 물리 참고 문서)
 ├── WorkLog/                        # 작업별 기록 (YYYY-MM-DD-<주제>.md)
 └── Backlog.md                      # 빠지거나 미룬 할 일 목록
 Assets/
 └── ClimbGames/                     
     └── Project F/                  
         ├── Data/                   # 게임 데이터 및 ScriptableObject
-        ├── Scenes/                 # 게임 씬 및 월드 nevmesh
+        ├── Scenes/                 # 게임 씬 및 월드 nevmesh (Test/: 채비 물리 테스트 씬 rig_test)
         ├── Scripts/                
         │   ├── AppLauncher/        # 앱 시작 체크 작업        
         │   ├── Fishing/            # 낚시 시스템 루트
         │   │   ├── Actor/          # 1인칭 캐릭터 fsm
-        │   │   ├── Component/      # 낚시대, 찌, 바늘, 줄에서 사용되는 컴포넌트
-        │   │   │   └── Core/       # 낚시 줄 코어 시스템(verlet line)
+        │   │   ├── Component/      # 채비 물리 연결(FishingRig)과 화면: 로드 휨, 장비 모델, 줄 그리기
+        │   │   ├── Rig/            # 채비 물리 코어 (순수 C#, 어셈블리 ClimbGames.ProjectF.Rig)
+        │   │   │   └── Forces/     # 힘 모듈 (중력, 부력, 저항, 줄 하중, 물고기 추진, 입질 당김)
         │   │   ├── Fish/           # 물고기
         │   │   │   ├── Lifecycle/  # 생애 주기 fsm (Idle → Approach → Bite → Fight → Submit/Flee)
         │   │   │   └── Pattern/    # 행동 클립(SO)과 클립 시퀀서(FishPattern), 클립 실행 fsm
         │   │   └── Info/           # 낚시 시뮬레이션 중 전달되는 정보
-        │   ├── Model/              # 메모리 데이터 (FishingPlayerModel, FishModel, FishSpec)
+        │   ├── Model/              # 메모리 데이터 (FishingPlayerModel, FishModel, FishSpec), 장비 스펙과 채비 조합 (FishingGearSpec)
         │   ├── Player/             # 최상위 객체 FishingPlayer (Model·Actor·HookedFish 소유)
         │   ├── UI/                 # UI 컴포넌트
         │   └── World/              # 낚시 월드 및 카메라 스크립트
+        ├── Tests/
+        │   └── EditMode/           # 채비 물리 코어 EditMode 테스트
         └── Sources/                
-            ├── Animator/           # 1인칭 캐릭터 애니메이션 컨트롤러 리소스
-            └── Prefab/             # 1인칭 캐릭터, 물고기, 낚시 장비, UI 프리팹 리소스
+            ├── Animators/          # 1인칭 캐릭터 애니메이션 컨트롤러 리소스
+            └── Prefabs/            # 1인칭 캐릭터, 물고기, 낚시 장비, UI 프리팹 리소스
 ```

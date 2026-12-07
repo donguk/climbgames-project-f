@@ -47,7 +47,7 @@ namespace ClimbGames.ProjectF
             protected override void OnExit()
             {
                 Pattern.Stop();
-                Actor.Hook.ClearPull();
+                Actor.Rig.ClearEndPull();
             }
         }
     }

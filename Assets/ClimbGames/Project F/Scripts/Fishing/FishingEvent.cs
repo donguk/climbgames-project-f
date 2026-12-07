@@ -26,7 +26,6 @@ namespace ClimbGames.ProjectF
         public struct OnCastingTypeChanged : IFishingEvent
         {
             public CastingType type;
-            public Transform leftHandle;
         }
 
         public struct OnCastingStarted : IFishingEvent
@@ -34,25 +33,27 @@ namespace ClimbGames.ProjectF
             public float intensity;
         }
 
+        // 채비를 던짐 (던지는 속도는 채비 물리의 CastPlanner 가 구한 값)
         public struct OnCastingThrow : IFishingEvent
         {
             public Vector3 velocity;
+            public Vector3 target;      // 목표 지점 (캐스팅 라인 끝)
         }
 
-        public struct OnHookGrounded : IFishingEvent
+        // 던진 채비가 처음 닿은 곳이 땅 (찌가 있든 없든 같은 경로)
+        public struct OnRigGrounded : IFishingEvent
         {
+            public Vector3 position;
         }
 
-        public struct OnBobberEnterWater : IFishingEvent
+        // 던진 채비가 처음 물에 닿음 (찌가 있든 없든 같은 경로)
+        public struct OnRigLanded : IFishingEvent
         {
             public float waterHeight;
+            public Vector3 position;
         }
 
-        public struct OnBobberLandedWater : IFishingEvent
-        {
-        }
-
-        // 대기 중 줄에 들려 찌가 물에서 빠짐 (입질 중이던 물고기는 떠남)
+        // 물에 있던 채비(팁에 가장 가까운 장비)가 줄에 들려 물에서 빠짐 (입질 중이던 물고기는 떠남)
         public struct OnBaitLifted : IFishingEvent
         {
         }

@@ -1,7 +1,5 @@
-
-using System;
-using UnityEngine;
 using R3;
+using UnityEngine;
 
 namespace ClimbGames.ProjectF
 {
@@ -9,6 +7,10 @@ namespace ClimbGames.ProjectF
     {
         public class CastingState : FishingStateBase
         {
+            private const float PitchingAngle = 20f;        // 피칭으로 던지는 각도 (deg)
+            private const float OverheadAngle = 40f;        // 오버헤드로 던지는 각도 (deg)
+            private const float PitchingIntensity = 0.2f;   // 피칭으로 던지는 거리 (캐스팅 범위 안 비율)
+
             public CastingState(FishingContext context, FishController fish) : base(context, fish)
             {
             }
@@ -22,77 +24,37 @@ namespace ClimbGames.ProjectF
                     Throw();
                 }).AddTo(this);
 
-                // (찌 없는 경우) 바늘이 땅에 닿았을 경우
-                Events.Receive<FishingEvent.OnHookGrounded>().Subscribe(_ => fsm.ChangeState(FishingState.Waiting)).AddTo(this);
+                // 던진 채비가 땅에 닿았을 경우
+                Events.Receive<FishingEvent.OnRigGrounded>().Subscribe(_ => fsm.ChangeState(FishingState.Waiting)).AddTo(this);
 
-                // 찌가 물에 닿을 경우
-                Events.Receive<FishingEvent.OnBobberEnterWater>().Subscribe(_ => fsm.ChangeState(FishingState.Waiting)).AddTo(this);
+                // 던진 채비가 물에 닿았을 경우
+                Events.Receive<FishingEvent.OnRigLanded>().Subscribe(_ => fsm.ChangeState(FishingState.Waiting)).AddTo(this);
             }
 
+            // 채비를 캐스팅 범위 안 목표로 던짐: 던지는 속도는 채비 물리(CastPlanner)가 채비를 미리 날려 보고 구함
+            // 범위 밖이거나 그 각도로 목표에 닿는 속도를 구하지 못하면 던지지 않고 Idle 로
             public void Throw()
             {
-                var character = Actor.Character;
-
-                // 케스팅 범위 정보
-                var segmentInfo = Spot.GetCastingArea(character.transform);
-                if (segmentInfo.IsValid)
+                var segmentInfo = Spot.GetCastingArea(Actor.Character.transform);
+                if (segmentInfo.IsValid == false)
                 {
-                    float angle = Model.CastingType.CurrentValue == CastingType.Pitching ? 20f : 40f;
-                    float intensity = Model.CastingType.CurrentValue == CastingType.Pitching ? 0.2f : Input.CastingIntensity;
-
-                    Vector3 targetPos = Vector3.Lerp(segmentInfo.startPos, segmentInfo.endPos, intensity);
-                    if (TryGetThrowVelocity(Actor.Hook.transform, targetPos, angle, out var velocity))
-                    {
-                        Events.Publish(new FishingEvent.OnCastingThrow() { velocity = velocity });
-                    }
-                    else
-                    {
-                        // 주어진 각도로 정해진 위치에 도달 하지 못하는 경우
-                        fsm.ChangeState(FishingState.Idle);
-                    }
-
-                }
-                else
-                {
-                    // 범위 밖에서 케스팅시 
                     fsm.ChangeState(FishingState.Idle);
+                    return;
                 }
-            }
 
-            bool TryGetThrowVelocity(Transform target, Vector3 position, float angle, out Vector3 result)
-            {
-                Vector3 direction = position - target.position;
-                float h = direction.y; // 높이 차 (yOffset)
-                direction.y = 0; // 수평 거리 계산을 위해 y축 제거
-                float d = direction.magnitude; // 수평 거리 (distance)
-                float a = angle * Mathf.Deg2Rad; // 라디안 변환
-                float g = Physics.gravity.magnitude;
+                bool isPitching = Model.CastingType.CurrentValue == CastingType.Pitching;
+                float angle = isPitching ? PitchingAngle : OverheadAngle;
+                float intensity = isPitching ? PitchingIntensity : Input.CastingIntensity;
+                Vector3 targetPos = Vector3.Lerp(segmentInfo.startPos, segmentInfo.endPos, intensity);
 
-                // 포물선 속도 공식 (분모 0 체크 포함)
-                float cosA = Mathf.Cos(a);
-                float v2 = (g * d * d) / (2 * cosA * cosA * (d * Mathf.Tan(a) - h));
-
-                if (v2 <= 0)
+                FishingRig rig = Actor.Rig;
+                if (rig.Cast(targetPos, angle) == false)
                 {
-                    Debug.LogWarning("invalid throw angle..");
-                    result = Vector3.zero;
-                    return false;
+                    fsm.ChangeState(FishingState.Idle);
+                    return;
                 }
 
-                float v = Mathf.Sqrt(v2);
-
-                // 발사 벡터 생성
-                // 1. 수평 방향으로 정규화된 벡터
-                Vector3 launchVec = direction.normalized;
-
-                // 2. 수평 벡터를 위쪽(Y)으로 '각도'만큼 회전
-                // 수평 성분은 cos(a), 수직 성분은 sin(a)의 비율을 가집니다.
-                Vector3 finalVelocity = launchVec * cosA;
-                finalVelocity.y = Mathf.Sin(a);
-
-                // 3. 최종 속도 크기 곱하기
-                result = finalVelocity * v;
-                return true;
+                Events.Publish(new FishingEvent.OnCastingThrow() { velocity = rig.LastCast.velocity, target = targetPos });
             }
         }
     }

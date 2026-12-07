@@ -43,11 +43,19 @@ namespace ClimbGames.ProjectF
                 }
 
                 // 물고기 생성: 플레이어 반대쪽을 보게
-                hookedFish = Fish.Spawn(Actor.Hook.transform.position);
+                hookedFish = Fish.Spawn(Actor.Rig.EndPosition);
                 if ((hookedFish.transform.position - Actor.transform.position).TryFlatNormalize(out Vector3 away, 0.0001f))
                     hookedFish.transform.rotation = Quaternion.LookRotation(away, Vector3.up);
 
                 hookedFish.SetWater(Spot, spec.maxDepthM);
+
+                // 줄 끝 노드에 묶음: 이때부터 물고기 질량·추진력이 줄 장력을 만듦
+                if (hookedFish.Bind(Actor.Rig) == false)
+                {
+                    Debug.LogError("[FightState] 채비가 없어 물고기를 줄에 묶지 못했습니다. Idle 로 돌아갑니다.");
+                    fsm.ChangeState(FishLifeState.Free);
+                    return;
+                }
 
                 Events.Publish(new FishingEvent.OnFishBite()
                 {
@@ -74,7 +82,7 @@ namespace ClimbGames.ProjectF
             {
                 Pattern.Stop();
 
-                // 힘을 빼고 수면 쪽으로: 추진력 0 이라 줄 끝 질점으로 끌려옴 (회수 전까지)
+                // 힘을 빼고 수면 쪽으로: 추진력 0 이라 줄에 끌려옴 (회수 전까지)
                 if (hookedFish != null)
                 {
                     hookedFish.SetIntent(new FishIntentInfo()
@@ -99,6 +107,12 @@ namespace ClimbGames.ProjectF
                 {
                     bool countered = current.IsCountered();
 
+                    // 줄 당김 세기: 대응 여부와 관계없이 매 스텝 남김 (디버그 표시), 땅·얕은 물은 물 밖이라 줄 상태와 무관하게 1
+                    bool landed = clip != null && clip.Type == FishPatternState.Landed;
+                    float reference = FishingGearBalance.GetReferenceForce(Actor.Reel.DragForce, Model.Gear.BreakForce);
+                    float taut = landed ? 1f : FishingGearBalance.EvaluateTaut(hookedFish != null ? hookedFish.LineTension : 0f, reference);
+                    fish.SetTaut(taut);
+
                     if (clip != null && clip.Type == FishPatternState.Rest && countered == false)
                     {
                         fish.RecoverStamina(MathUtility.NonNegative(spec.staminaRecoveryRatePerSec) * Time.fixedDeltaTime);
@@ -108,19 +122,13 @@ namespace ClimbGames.ProjectF
                         float cost = clip != null ? MathUtility.NonNegative(clip.staminaCost) : 1f;
                         float drain = 1f;
                         if (countered)
-                        {
-                            // 땅·얕은 물: 물 밖이라 줄 상태와 무관하게 팽팽한 것으로 봄
-                            bool landed = clip != null && clip.Type == FishPatternState.Landed;
-                            float reference = FishingGearBalance.GetReferenceForce(Actor.Reel.DragForce, Actor.Line.BreakForce);
-                            float taut = landed ? 1f : FishingGearBalance.EvaluateTaut(hookedFish != null ? hookedFish.LineTension : 0f, reference);
                             drain += (FishingGearBalance.CounterDrainMultiplier - 1f) * taut;
-                        }
                         fish.DecreaseStamina(cost * drain / Mathf.Max(1f, spec.staminaDurationSec) * Time.fixedDeltaTime);
                     }
                 }
 
                 // 줄 끊김
-                if (tension.OverTime > Actor.Line.BreakTime)
+                if (tension.OverTime > Model.Gear.BreakTime)
                 {
                     fsm.ChangeState(FishLifeState.Escaped);
                     return;
@@ -128,8 +136,8 @@ namespace ClimbGames.ProjectF
 
                 // 잡힘: 줄을 잡힘 판정 길이까지, 또는 찌 때문에 더 못 감을 만큼 다 감았을 때 (물속·땅 무관)
                 // 거리로 보지 않음: 줄이 풀린 채 다가가도 감아야 잡힘. 힘센 물고기는 드랙이 미끄러져 감기지 않으므로 스태미나 조건도 없음
-                FishingLine line = Actor.Line;
-                if (line.IsFullyReeled || line.TotalLength <= FishLanding.CaughtLineLength)
+                FishingRig rig = Actor.Rig;
+                if (rig.IsFullyReeled || rig.LineLength <= FishLanding.CaughtLineLength)
                     fsm.ChangeState(FishLifeState.Caught);
             }
         }

@@ -30,6 +30,8 @@ namespace ClimbGames.ProjectF
         public const float FishThrustResponse = 0.3f;   // 물고기가 원하는 속도로 맞추는 응답 시간 (초): 짧을수록 붙잡혔을 때 바로 최대 추진
         public const float DragStepKg = 0.25f;          // 드랙 노브 한 칸 (kg)
         public const float RodPowerBendAngle = 60f;     // 로드 파워(kg) 하중일 때 휨 각도 (deg)
+        public const float RodLightDeflectionRatio = 0.03f; // 로드 적정 채비 무게(g) 하중일 때 팁 처짐 / 로드 길이 (새 채비 물리)
+        public const float RodPowerDeflectionRatio = 0.6f;  // 로드 파워(kg) 하중일 때 팁 처짐 / 로드 길이 (새 채비 물리)
         public const float FishBottomClearance = 0.1f;  // 물고기 배 아래 바닥 여유 (m): 입 기준 등 높이에 더해 바닥 여유가 됨
         public const float FishMinSwimBodyRatio = 1f;   // 헤엄칠 수 있는 최소 여유 수심 (몸 높이 배수): 작은 물고기일수록 얕은 물로 들어감
     }
@@ -76,7 +78,7 @@ namespace ClimbGames.ProjectF
         public const float MaxFlopSpeed = 8f;               // 퍼덕임 속도 상한 (m/s): 큰 물고기·낮은 각도에서 줄이 튀지 않게
 
         // 잡힘 (생애 주기 Hooked → Caught)
-        public const float CaughtLineLength = 2.5f;         // 줄을 이 길이(m, 로드 길이 약 2m + 여분) 이하로 감으면 잡힘 (찌 때문에 더 못 감으면 FishingLine.IsFullyReeled 가 대신)
+        public const float CaughtLineLength = 2.5f;         // 줄을 이 길이(m, 로드 길이 약 2m + 여분) 이하로 감으면 잡힘 (찌 때문에 더 못 감으면 FishingRig.IsFullyReeled 가 대신)
 
         // 눕는 연출 (보이는 회전만)
         public const float LieRollAngle = 90f;              // 옆으로 눕는 굴림 각 (deg)
