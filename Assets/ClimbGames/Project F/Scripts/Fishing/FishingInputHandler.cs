@@ -1,5 +1,6 @@
 ﻿using ClimbGames.UI;
 using Unity.Cinemachine;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -138,6 +139,9 @@ namespace ClimbGames.ProjectF
 
             if (Keyboard.current.lKey.wasReleasedThisFrame)
                 player.DebugChangeLifeState(FishLifeState.Lured);
+
+            if (Keyboard.current.pKey.wasReleasedThisFrame)
+                EditorApplication.isPaused = !EditorApplication.isPaused;
         }
 #endif
     }

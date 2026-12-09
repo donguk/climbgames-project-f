@@ -40,7 +40,8 @@ namespace ClimbGames.ProjectF
             await UIManager.Instance.ShowUI<UIPanelFishing>("UIPanelFishing", UILayer.View);
             await FishingPlayerManager.Instance.LocalPlayer.Initialize(spot);
 
-            CameraController.Instance.Brain.UpdateMethod = CinemachineBrain.UpdateMethods.FixedUpdate;
+            // 캐릭터가 프레임마다 움직이므로 카메라도 프레임마다 따라감
+            CameraController.Instance.Brain.UpdateMethod = CinemachineBrain.UpdateMethods.LateUpdate;
             var camera = CameraController.Instance.ChangeCinemachine($"Fishing", FishingPlayerManager.Instance.LocalPlayer.CameraTarget);
             if (camera.TryGetComponent<CinemachineFollow>(out var cameraFollow))
             {

@@ -1,6 +1,6 @@
 ---
 name: physics-safety-reviewer
-description: Unity C# 변경 코드(git diff)에서 무한 루프·멈춤 위험과, 직렬화 필드([SerializeField])·프로퍼티 값의 Min/Max 범위 문제를 찾아 보고하는 읽기 전용 리뷰어. 자동 호출은 채비 물리 코드(Scripts/Fishing/Rig/ 아래 파일과 Scripts/Fishing/Component/ 의 FishingRig.cs, FishingRig.Handling.cs)가 바뀐 작업을 마칠 때만 한다. 그 외 변경은 사용자가 "리뷰해줘", "안정성 검사", "무한루프 체크", "범위 체크" 를 요청할 때만 사용.
+description: Unity C# 변경 코드(git diff)에서 무한 루프·멈춤 위험과, 직렬화 필드([SerializeField])·프로퍼티 값의 Min/Max 범위 문제를 찾아 보고하는 읽기 전용 리뷰어. 자동 호출은 채비 물리 코드(Scripts/Fishing/Rig/ 아래 파일과 Scripts/Fishing/Component/ 의 FishingRig.cs, FishingRig.Handling.cs)가 바뀐 작업을 마칠 때만 하고, 간단한 수정(값 · 이름 · 주석 · 몇 줄짜리 조건, 되돌림, 화면 쪽만 바뀐 것)은 자동 호출하지 않는다. 그 외 변경은 사용자가 "리뷰해줘", "안정성 검사", "무한루프 체크", "범위 체크" 를 요청할 때만 사용.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 effort: high

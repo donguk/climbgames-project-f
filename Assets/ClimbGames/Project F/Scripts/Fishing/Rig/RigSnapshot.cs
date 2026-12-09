@@ -19,6 +19,11 @@ namespace ClimbGames.ProjectF
         private readonly List<float> groundHeights = new List<float>();
         private readonly List<float> sagTensions = new List<float>();
         private readonly List<Vector3> loads = new List<Vector3>();
+        private readonly List<Vector3> pointPositions = new List<Vector3>();
+        private readonly List<int> pointStarts = new List<int>();
+        private readonly List<int> pointCounts = new List<int>();
+        private readonly List<Vector3> hangingDirections = new List<Vector3>();
+        private readonly List<float> hangingSubmersions = new List<float>();
         private float time;
         private bool hasReel;
         private float lineLength;
@@ -40,6 +45,13 @@ namespace ClimbGames.ProjectF
         public IReadOnlyList<float> GroundHeights => groundHeights; // 노드 순서, 지면 높이 (m, 지면이 없으면 −무한대)
         public IReadOnlyList<float> SagTensions => sagTensions;     // 구간 순서, 늘어진 줄이 양 끝을 당기는 힘 (N)
         public IReadOnlyList<Vector3> Loads => loads;               // 구간 순서, 줄 1m 에 걸리는 하중 (N/m)
+        // 구간 안의 줄 점 위치 (구간 i 의 점은 PointPositions[PointStarts[i]] 부터 PointCounts[i] 개, 팁 쪽부터)
+        public IReadOnlyList<Vector3> PointPositions => pointPositions;
+        public IReadOnlyList<int> PointStarts => pointStarts;    // 구간 순서
+        public IReadOnlyList<int> PointCounts => pointCounts;    // 구간 순서
+        // 노드에 매달린 몸체 (찌): 축 방향 (꼬리 → 머리, 없으면 zero), 잠긴 비율 (없으면 0). 노드 순서
+        public IReadOnlyList<Vector3> HangingDirections => hangingDirections;
+        public IReadOnlyList<float> HangingSubmersions => hangingSubmersions;
         public float Time => time;
         // 릴 (없으면 HasReel false, 줄 길이는 구간 길이 합)
         public bool HasReel => hasReel;
@@ -66,6 +78,11 @@ namespace ClimbGames.ProjectF
             groundHeights.Clear();
             sagTensions.Clear();
             loads.Clear();
+            pointPositions.Clear();
+            pointStarts.Clear();
+            pointCounts.Clear();
+            hangingDirections.Clear();
+            hangingSubmersions.Clear();
             hasReel = false;
             lineLength = 0f;
             releasedLength = 0f;
@@ -86,6 +103,9 @@ namespace ClimbGames.ProjectF
                 groundContacts.Add(nodes[i].IsOnGround);
                 waterHeights.Add(nodes[i].HasWater ? nodes[i].WaterHeight : float.NegativeInfinity);
                 groundHeights.Add(nodes[i].HasGround ? nodes[i].GroundHeight : float.NegativeInfinity);
+                RigHangingBody hanging = nodes[i].Hanging;
+                hangingDirections.Add(hanging != null ? hanging.Direction : Vector3.zero);
+                hangingSubmersions.Add(hanging != null ? hanging.Submersion : 0f);
             }
 
             var spans = simulation.Spans;
@@ -97,6 +117,12 @@ namespace ClimbGames.ProjectF
                 wetRatios.Add(spans[i].WetRatio);
                 sagTensions.Add(spans[i].SagTension);
                 loads.Add(spans[i].Load);
+
+                var points = spans[i].Points;
+                pointStarts.Add(pointPositions.Count);
+                pointCounts.Add(points.Count);
+                for (int k = 0; k < points.Count; k++)
+                    pointPositions.Add(points[k].Position);
             }
 
             time = simulation.Time;

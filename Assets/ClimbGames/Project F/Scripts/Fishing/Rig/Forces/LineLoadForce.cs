@@ -37,7 +37,7 @@ namespace ClimbGames.ProjectF
             double3 gravityValue = RigMath.ToDouble(gravity);
             double follow = deltaTime > 0f ? 1.0 - Math.Exp(-deltaTime / LoadTime) : 1.0;
 
-            var spans = simulation.Spans;
+            var spans = simulation.Segments;   // 줄 점이 있으면 조각마다
             for (int i = 0; i < spans.Count; i++)
                 Apply(spans[i], gravityValue, deltaTime, follow);
         }

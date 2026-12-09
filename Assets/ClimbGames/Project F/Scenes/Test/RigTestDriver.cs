@@ -277,7 +277,7 @@ namespace ClimbGames.ProjectF
             castDistance = distance;
             castAngle = angle;
 
-            // 던지는 기준 위치: 채비(장비 노드)의 질량 중심 (CastPlanner 와 같은 기준)
+            // 던지는 기준 위치: 채비(장비 노드, 매달린 찌는 그 무게중심)의 질량 중심 (CastPlanner 와 같은 기준)
             Vector3 sum = Vector3.zero;
             float mass = 0f;
             var nodes = rig.ItemNodes;
@@ -285,6 +285,12 @@ namespace ClimbGames.ProjectF
             {
                 sum += nodes[i].Position * nodes[i].Mass;
                 mass += nodes[i].Mass;
+                RigHangingBody hanging = nodes[i].Hanging;
+                if (hanging != null)
+                {
+                    sum += hanging.GetCenter(nodes[i].Position) * hanging.Mass;
+                    mass += hanging.Mass;
+                }
             }
             if (mass <= 0f)
                 return false;
@@ -446,7 +452,7 @@ namespace ClimbGames.ProjectF
                 .Append("  마지막 ").Append(lastEvent).AppendLine();
         }
 
-        // 화면 줄: 구간마다 곡선 비율, 화면 줄 길이 / 줄 길이, 체인과 계산 곡선의 거리, 끝 방향과 물리 힘 방향의 각도 차
+        // 화면 줄: 구간마다 그린 물리 줄 점 수(0 이면 포물선 · 직선), 화면 줄 길이 / 줄 길이, 끝 방향과 물리 힘 방향의 각도 차
         void AppendLineReport(RigSnapshot snapshot)
         {
             FishingLineView view = rig.LineView;
@@ -457,14 +463,12 @@ namespace ClimbGames.ProjectF
                 .Append(" ms (평균 / 최대)  점 ").Append(view.PositionCount)
                 .Append("  점 떨림 ").Append((lineJitterAverage * 1000f).ToString("F4")).Append(" / ").Append((lineJitterMaximum * 1000f).ToString("F4"))
                 .Append(" mm (평균 / 최대)").AppendLine();
-            builder.AppendLine("  구간: 곡선 비율 | 화면 줄 길이 / 줄 길이 | 체인 ~ 곡선 거리 mm | 끝 방향 차 위 / 아래 °");
+            builder.AppendLine("  구간: 줄 점 수 | 화면 줄 길이 / 줄 길이 | 끝 방향 차 위 / 아래 °");
             for (int i = 0; i < view.SpanCount; i++)
             {
-                LineChain chain = view.GetChain(i);
                 float restLength = i < snapshot.RestLengths.Count ? snapshot.RestLengths[i] : 0f;
-                builder.Append("  ").Append(i).Append(": ").Append(chain.Blend.ToString("F2"))
-                    .Append(" | ").Append(restLength > 0f ? (chain.Length / restLength).ToString("F4") : "-")
-                    .Append(" | ").Append((chain.Deviation * 1000f).ToString("F1"))
+                builder.Append("  ").Append(i).Append(": ").Append(view.GetDrawnPointCount(i))
+                    .Append(" | ").Append(restLength > 0f ? (view.GetDrawnLength(i) / restLength).ToString("F4") : "-")
                     .Append(" | ").Append(FormatAngle(view.GetUpperAngle(i))).Append(" / ").Append(FormatAngle(view.GetLowerAngle(i)))
                     .AppendLine();
             }

@@ -48,6 +48,7 @@ namespace ClimbGames.ProjectF
         private readonly RigContactTracker contactTracker = new RigContactTracker();
         private RigNode handNode;
         private Transform handTarget;
+        private TimedSample handSample = new TimedSample(MaxCarryDistance);    // 프레임마다 기록한 손 위치: 스텝은 스텝 시각의 값을 추정해 받음
         private float handTimer;            // 손이 줄을 잡으러 가는 남은 시간 (초): 이 동안 줄 길이를 목표 장력 길이로 맞춤
         private bool isOverhead;            // 오버헤드 대기: 팁 ~ 첫 장비 줄 길이를 overheadTipLength 로 유지
         private float overheadTimer;
@@ -123,6 +124,8 @@ namespace ClimbGames.ProjectF
             EndCast();
             reelInTimer = 0f;
             isOverhead = false;
+            if (handTarget != hand)
+                handSample.Reset();
             handTarget = hand;
 
             // 잡는 동안 릴은 잠금: 전환 뒤 줄 길이는 고정이고, 손이 움직이면 로드가 휘면서 받음
@@ -210,6 +213,7 @@ namespace ClimbGames.ProjectF
             PrepareCast(simulation, handNode);
             handNode = null;
             handTarget = null;
+            handSample.Reset();
             handTimer = 0f;
             isOverhead = false;
             reelInTimer = 0f;
@@ -357,6 +361,7 @@ namespace ClimbGames.ProjectF
         {
             handNode = null;
             handTarget = null;
+            handSample.Reset();
             handTimer = 0f;
             isOverhead = false;
             overheadTimer = 0f;
@@ -374,13 +379,37 @@ namespace ClimbGames.ProjectF
             contactTracker.Clear();
         }
 
+        // 손 노드의 화면 위치: 줄을 잡으러 가는 중이 아니면 지금 손 위치 (보간한 위치는 물리 스텝만큼 늦어 손에서 떨어져 보임)
+        bool TryGetHandRenderPosition(out Vector3 position)
+        {
+            position = default;
+            if (handNode == null || handTarget == null || handTimer > 0f)
+                return false;
+
+            position = handTarget.position;
+            return position.IsFinite();
+        }
+
+        // 이번 프레임의 손 위치를 시각과 함께 기록 (손이 없으면 기록하지 않음)
+        void RecordHand(float time)
+        {
+            if (handTarget != null)
+                handSample.Record(handTarget.position, time);
+        }
+
+        void ResetHandSample()
+        {
+            handSample.Reset();
+        }
+
         // 스텝 전: 손 노드 이동, 장비 미끄러짐, 대기 자세의 줄 길이, 착수 뒤 프리스풀 끝내기
         void UpdateHandling(float deltaTime)
         {
             if (handNode != null && handTarget != null)
             {
                 // 손 노드는 남은 전환 시간에 나눠 손 위치로 감, 전환 뒤에는 손을 그대로 따라감
-                Vector3 position = handTarget.position;
+                // 손 위치는 프레임마다 기록한 값에서 스텝 시각의 값을 추정 (기록이 없으면 지금 위치)
+                Vector3 position = handSample.HasValue ? handSample.Evaluate(Time.fixedTime) : handTarget.position;
                 if (handTimer > deltaTime)
                     position = Vector3.Lerp(handNode.Position, position, deltaTime / handTimer);
                 simulation.SetKinematicTarget(handNode, position);
@@ -607,6 +636,7 @@ namespace ClimbGames.ProjectF
                 OnTopologyChanged();
             }
             handTarget = null;
+            handSample.Reset();
             handTimer = 0f;
         }
 
@@ -614,7 +644,7 @@ namespace ClimbGames.ProjectF
         {
             for (int i = 0; i < items.Count; i++)
             {
-                if (items[i].Kind == kind)
+                if (items[i].Has(kind))    // 매달린 장비(찌)는 그 연결구 항목
                     return i;
             }
 

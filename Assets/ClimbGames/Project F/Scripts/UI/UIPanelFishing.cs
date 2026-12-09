@@ -113,7 +113,7 @@ namespace ClimbGames.ProjectF
                 txt_tension_value.text = $"{tension.LineForce / FishingPhysics.KgToNewton:0.0}kg";
             }
 
-            localPlayer.Model.Input.SetMovement(ui_joystick.Horizontal, ui_joystick.Vertical);
+            // 이동 입력은 FishingInputHandler 가 조이스틱(Joystick)과 키보드를 합쳐 씀 (쓰는 곳이 둘이면 Update 순서에 따라 키보드 입력이 지워짐)
         }
 
         void SetCastingState(CastingState state)

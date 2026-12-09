@@ -90,6 +90,9 @@ namespace ClimbGames.ProjectF
             if (IsAttached() == false)
                 return;
 
+            // 줄 점이 있으면 팁 쪽 조각을 감고 풂 (RigSimulation 이 그 조각이 짧아지면 점을 합침)
+            RigSpan span = this.span.Head;
+
             span.tensionLimit = GetTensionLimit();
 
             if (mode == ReelMode.FreeSpool || (retrieveSpeed > 0f) == false)
@@ -109,7 +112,11 @@ namespace ClimbGames.ProjectF
         internal void Release(double deltaTime)
         {
             releaseSpeed = 0.0;
-            if (IsAttached() == false || span.isLimited == false)
+            if (IsAttached() == false)
+                return;
+
+            RigSpan span = this.span.Head;
+            if (span.isLimited == false)
                 return;
 
             double limit = span.tensionLimit;

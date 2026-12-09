@@ -49,6 +49,9 @@ MonoBehaviour:
   tiltPivot: {fileID: 6519466570175446487}
   rightHandle: {fileID: 6852198018018377129}
   leftHandle: {fileID: 1916613554561474350}
+  moveSpeed: 4
+  accelerationTime: 0.3
+  decelerationTime: 0.45
 --- !u!195 &3410941027329229507
 NavMeshAgent:
   m_ObjectHideFlags: 0
@@ -116,12 +119,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a88d79ba657176047b753eae402db0cf, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.RigNodeView
-  nodePoint: {x: 0, y: 0, z: 0}
+  nodePoint: {x: 0, y: -0.0759, z: 0}
   lineAxis: {x: 0, y: 1, z: 0}
   maxTurnSpeed: 720
-  standsOnWater: 1
-  tiltTension: 0.05
-  maxTilt: 40
 --- !u!1 &1507056807563065699
 GameObject:
   m_ObjectHideFlags: 0
@@ -251,9 +251,6 @@ MonoBehaviour:
   nodePoint: {x: 0, y: 0, z: 0}
   lineAxis: {x: 0, y: 1, z: 0}
   maxTurnSpeed: 720
-  standsOnWater: 0
-  tiltTension: 0.05
-  maxTilt: 40
 --- !u!1 &4292362074428247513
 GameObject:
   m_ObjectHideFlags: 0
@@ -551,8 +548,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5600c8f8de44d2c47b91f9b3e2d0333b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.FishingLineView
-  tipSpanPointCount: 32
-  spanPointCount: 16
   curveSubdivision: 4
 --- !u!114 &6860163654924434453
 MonoBehaviour:
@@ -583,6 +578,10 @@ MonoBehaviour:
   sinkerView: {fileID: 3242935383321848027}
   swivelView: {fileID: 0}
   hookView: {fileID: 2244184139824338480}
+  connectorView: {fileID: 0}
+  drawNodeGizmos: 1
+  nodeGizmoRadius: 0.015
+  drawNodeLabels: 0
 --- !u!1 &6726976476878256060
 GameObject:
   m_ObjectHideFlags: 0
@@ -746,10 +745,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.RigNodeView
   nodePoint: {x: 0, y: 0, z: 0}
   lineAxis: {x: 0, y: 1, z: 0}
-  maxTurnSpeed: 720
-  standsOnWater: 0
-  tiltTension: 0.05
-  maxTilt: 40
+  maxTurnSpeed: 3600
 --- !u!1 &8546145991872726598
 GameObject:
   m_ObjectHideFlags: 0
@@ -976,7 +972,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 36914881596009844, guid: d017939edce537d478b01ec5ef5caac7, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.04936709
+      value: 0.0494
       objectReference: {fileID: 0}
     - target: {fileID: 36914881596009844, guid: d017939edce537d478b01ec5ef5caac7, type: 3}
       propertyPath: m_LocalPosition.z
@@ -1017,31 +1013,8 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 849198250463655886, guid: d017939edce537d478b01ec5ef5caac7, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1763166015921158224}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: d017939edce537d478b01ec5ef5caac7, type: 3}
---- !u!1 &4651049123219402789 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 849198250463655886, guid: d017939edce537d478b01ec5ef5caac7, type: 3}
-  m_PrefabInstance: {fileID: 5423228705661421547}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &1763166015921158224
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4651049123219402789}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7c5fee46e8841c14eb3c49cba5cfd39b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.Project_HC.CameraDistanceScaler
-  minDistance: 3
-  maxDistance: 6
-  maxScale: 9
 --- !u!4 &5458371706010872479 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 36914881596009844, guid: d017939edce537d478b01ec5ef5caac7, type: 3}

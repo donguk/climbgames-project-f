@@ -148,12 +148,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a88d79ba657176047b753eae402db0cf, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.RigNodeView
-  nodePoint: {x: 0, y: 0, z: 0}
+  nodePoint: {x: 0, y: -0.0759, z: 0}
   lineAxis: {x: 0, y: 1, z: 0}
   maxTurnSpeed: 720
-  standsOnWater: 1
-  tiltTension: 0.05
-  maxTilt: 40
 --- !u!4 &157210528
 Transform:
   m_ObjectHideFlags: 0
@@ -678,15 +675,15 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 36914881596009844, guid: d017939edce537d478b01ec5ef5caac7, type: 3}
       propertyPath: m_LocalScale.x
-      value: 1.575
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 36914881596009844, guid: d017939edce537d478b01ec5ef5caac7, type: 3}
       propertyPath: m_LocalScale.y
-      value: 1.575
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 36914881596009844, guid: d017939edce537d478b01ec5ef5caac7, type: 3}
       propertyPath: m_LocalScale.z
-      value: 1.575
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 36914881596009844, guid: d017939edce537d478b01ec5ef5caac7, type: 3}
       propertyPath: m_LocalPosition.x
@@ -694,7 +691,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 36914881596009844, guid: d017939edce537d478b01ec5ef5caac7, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.0257
+      value: 0.0494
       objectReference: {fileID: 0}
     - target: {fileID: 36914881596009844, guid: d017939edce537d478b01ec5ef5caac7, type: 3}
       propertyPath: m_LocalPosition.z
@@ -866,9 +863,7 @@ MonoBehaviour:
   nodePoint: {x: 0, y: 0, z: 0}
   lineAxis: {x: 0, y: 1, z: 0}
   maxTurnSpeed: 720
-  standsOnWater: 0
-  tiltTension: 0.05
-  maxTilt: 40
+  tiesLine: 1
 --- !u!23 &1167579996
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -1016,6 +1011,9 @@ MonoBehaviour:
   sinkerView: {fileID: 1278906857}
   swivelView: {fileID: 1167579995}
   hookView: {fileID: 1176011148}
+  drawNodeGizmos: 1
+  nodeGizmoRadius: 0.015
+  drawNodeLabels: 0
 --- !u!120 &1173442324
 LineRenderer:
   serializedVersion: 3
@@ -1151,8 +1149,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5600c8f8de44d2c47b91f9b3e2d0333b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.FishingLineView
-  tipSpanPointCount: 32
-  spanPointCount: 16
   curveSubdivision: 4
 --- !u!1 &1176011147
 GameObject:
@@ -1185,10 +1181,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.RigNodeView
   nodePoint: {x: 0, y: 0, z: 0}
   lineAxis: {x: 0, y: 1, z: 0}
-  maxTurnSpeed: 720
-  standsOnWater: 0
-  tiltTension: 0.05
-  maxTilt: 40
+  maxTurnSpeed: 3600
 --- !u!4 &1176011149
 Transform:
   m_ObjectHideFlags: 0
@@ -1239,9 +1232,7 @@ MonoBehaviour:
   nodePoint: {x: 0, y: 0, z: 0}
   lineAxis: {x: 0, y: 1, z: 0}
   maxTurnSpeed: 720
-  standsOnWater: 0
-  tiltTension: 0.05
-  maxTilt: 40
+  tiesLine: 1
 --- !u!23 &1278906858
 MeshRenderer:
   m_ObjectHideFlags: 0

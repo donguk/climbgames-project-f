@@ -9,11 +9,14 @@ namespace ClimbGames.ProjectF
     public class RigNode
     {
         public const float MinMass = 1e-6f;     // 질량 하한 (kg)
+        public const float LinePointGroundFriction = 0.5f;  // 줄 점의 지면 마찰 계수 (나일론 줄과 흙·풀, 약 0.4 ~ 0.6)
 
         private readonly string name;           // 진단용 이름
         private float mass;                     // 몸체 질량 (kg)
         private bool isKinematic;               // 위치 고정 노드 (힘·제약으로 움직이지 않고 목표 위치를 따라감)
         private RigBody body;                   // 몸체 크기 (저항·부력·지면 접촉)
+        private bool isLinePoint;               // 줄 점: 몸체 질량 0, 질량은 붙은 줄 조각의 줄 질량뿐 (RigSimulation 이 넣고 뺌)
+        private RigHangingBody hanging;         // 이 노드(연결구)에 매달린 몸체 (찌, 없으면 null). HangingBodyForce 가 풂
 
         internal double3 position;
         internal double3 velocity;
@@ -57,9 +60,15 @@ namespace ClimbGames.ProjectF
         // 몸체 + 줄 질량 (kg): 중력·관성에 쓰는 값
         public float TotalMass => (float)(mass + lineMass);
         public bool IsKinematic => isKinematic;
+        // 줄 점 (장비가 아니라 구간 안의 줄): RigSimulation.Bodies 에만 있고 Nodes 에는 없음
+        public bool IsLinePoint => isLinePoint;
         internal double MassValue => mass + lineMass;
         public float InverseMass => isKinematic ? 0f : (float)(1.0 / (mass + lineMass));
         public RigBody Body => body;
+        // 매달린 몸체 (없으면 null)
+        public RigHangingBody Hanging => hanging;
+        // 장비 질량 (kg): 몸체 + 매달린 몸체 (줄 질량 제외)
+        public float GearMass => hanging != null ? mass + hanging.Mass : mass;
         public Vector3 Position => RigMath.ToVector(position);
         public Vector3 Velocity => RigMath.ToVector(velocity);
         public Vector3 Force => RigMath.ToVector(force);
@@ -67,7 +76,8 @@ namespace ClimbGames.ProjectF
         public float StiffDamping => (float)(1.0 - solveMassRatio);
         // 몸체가 물에 잠긴 비율 (0 ~ 1)
         public float Submersion => (float)submersion;
-        public bool IsInWater => submersion > 0.0;
+        // 몸체나 매달린 몸체가 물에 닿음
+        public bool IsInWater => submersion > 0.0 || (hanging != null && hanging.submersion > 0.0);
         public bool IsOnGround => isOnGround;
         // 스텝 시작에 조회한 이 노드 위치의 수면·지면 (없으면 Has 가 false)
         public bool HasWater => hasWater;
@@ -91,9 +101,23 @@ namespace ClimbGames.ProjectF
             solveInverse = isKinematic ? default : double3x3.identity / this.mass;
         }
 
+        // 줄 점: 몸체 질량 0 (질량 하한을 두지 않음: 1mg 하한이 14cm 줄(8mg)에 12% 를 더함), 크기 없는 몸체에 줄 지면 마찰
+        // 질량은 RigSimulation 이 서브스텝마다 정하는 lineMass 뿐이므로, 줄 질량이 있는 구간에만 넣음
+        internal static RigNode CreateLinePoint(double3 position, double3 velocity)
+        {
+            var node = new RigNode("Line", MinMass, position, false);
+            node.mass = 0f;
+            node.isLinePoint = true;
+            node.velocity = velocity;
+            node.body = new RigBody(0f, 0f, 0f, 0f, 1f, LinePointGroundFriction);
+            return node;
+        }
+
         // 몸체 질량 (kg): 유한하고 0 보다 큰 값만 받음 (아니면 지금 값 유지)
         public void SetMass(float value)
         {
+            if (isLinePoint)
+                return;     // 줄 점은 몸체 질량 0 그대로
             mass = Mathf.Max(MinMass, MathUtility.PositiveOr(value, mass));
         }
 
@@ -102,6 +126,13 @@ namespace ClimbGames.ProjectF
             isKinematic = value;
             kinematicFrom = position;
             kinematicTarget = position;
+        }
+
+        // 매달린 몸체를 붙이거나(null 이면 뗌) 바꿈. 줄 점에는 붙이지 않음
+        public void SetHanging(RigHangingBody value)
+        {
+            if (isLinePoint == false)
+                hanging = value;
         }
 
         public void SetBody(RigBody value)
@@ -166,7 +197,10 @@ namespace ClimbGames.ProjectF
         internal RigNode Clone()
         {
             var clone = new RigNode(name, mass, position, isKinematic);
+            clone.mass = mass;
+            clone.isLinePoint = isLinePoint;
             clone.body = body;
+            clone.hanging = hanging?.Clone();
             clone.velocity = velocity;
             clone.force = force;
             clone.stepStart = stepStart;

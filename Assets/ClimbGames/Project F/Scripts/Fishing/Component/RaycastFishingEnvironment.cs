@@ -7,6 +7,7 @@ namespace ClimbGames.ProjectF
     // - 수면: Water 레이어 콜라이더 (트리거 포함). 수면 높이는 물 오브젝트의 높이(transform y)
     // - 바람·물살: 씬 데이터가 아직 없어 값으로 넣음 (어디서나 같음)
     // RigSimulation 이 스텝마다 노드당 한 번 조회하므로 레이캐스트는 스텝당 노드 수 × 2
+    // 화면 줄(FishingLineView)은 프레임마다 줄 점마다 지면만 조회 (TrySampleGround, 점당 1번)
     public class RaycastFishingEnvironment : IFishingEnvironment
     {
         private const float CastHeight = 50f;       // 노드 위 이 높이에서 쏨 (m)
@@ -48,8 +49,7 @@ namespace ClimbGames.ProjectF
             queryCount++;
             Vector3 origin = position + Vector3.up * CastHeight;
 
-            int groundLayer = FishingLayer.Ground;
-            if (groundLayer >= 0 && Physics.Raycast(origin, Vector3.down, out RaycastHit groundHit, CastDistance, 1 << groundLayer, QueryTriggerInteraction.Ignore))
+            if (RaycastGround(origin, out RaycastHit groundHit))
             {
                 sample.HasGround = true;
                 sample.GroundHeight = groundHit.point.y;
@@ -65,6 +65,28 @@ namespace ClimbGames.ProjectF
             }
 
             return sample;
+        }
+
+        // 지면 높이만 조회 (레이캐스트 1번, 수면은 보지 않음): 화면 줄이 점마다 쓰는 용도. 지면이 없으면 false
+        public bool TrySampleGround(Vector3 position, out float height)
+        {
+            height = float.NegativeInfinity;
+            if (position.IsFinite() == false)
+                return false;
+
+            queryCount++;
+            if (RaycastGround(position + Vector3.up * CastHeight, out RaycastHit hit) == false)
+                return false;
+
+            height = hit.point.y;
+            return true;
+        }
+
+        static bool RaycastGround(Vector3 origin, out RaycastHit hit)
+        {
+            hit = default;
+            int groundLayer = FishingLayer.Ground;
+            return groundLayer >= 0 && Physics.Raycast(origin, Vector3.down, out hit, CastDistance, 1 << groundLayer, QueryTriggerInteraction.Ignore);
         }
     }
 }

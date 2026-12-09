@@ -27,7 +27,7 @@ namespace ClimbGames.ProjectF
                 return;
 
             double3 up = lift / liftSize;
-            var nodes = simulation.Nodes;
+            var nodes = simulation.Bodies;     // 줄 점 포함
             for (int i = 0; i < nodes.Count; i++)
             {
                 RigNode node = nodes[i];
