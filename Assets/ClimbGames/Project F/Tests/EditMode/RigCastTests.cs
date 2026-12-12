@@ -39,9 +39,9 @@ namespace ClimbGames.ProjectF.Tests
         }
 
         // 찌 8g, 부력 12g, 지름 2cm, 높이 3cm (노드는 몸통 아래 끝)
-        static RigBody CreateBobberBody()
+        static RigShape CreateBobberBody()
         {
-            return new RigBody(0.02f, 0.00002f, 0.03f, 0.015f);
+            return RigShape.Point(0.02f, 0.00002f, 0.03f, 0.015f);
         }
 
         static RigSpan AddLine(RigSimulation simulation, RigNode upper, RigNode lower, float length)
@@ -62,7 +62,7 @@ namespace ClimbGames.ProjectF.Tests
             if (hasBobber)
             {
                 RigNode bobber = simulation.AddNode("bobber", 0.008f, Vector3.up * (TipHeight - depth));
-                bobber.SetBody(CreateBobberBody());
+                bobber.SetShape(CreateBobberBody());
                 AddLine(simulation, upper, bobber, TipLength);
                 upper = bobber;
                 depth += 0.5f;
@@ -70,11 +70,13 @@ namespace ClimbGames.ProjectF.Tests
 
             float sinkerMass = hasBobber ? 0.002f : 0.01f;
             RigNode sinker = simulation.AddNode("sinker", sinkerMass, Vector3.up * (TipHeight - depth));
-            sinker.SetBody(RigBody.Sphere(sinkerMass, LeadDensity, 0.5f));
+            sinker.SetShape(RigShape.Sphere(sinkerMass, LeadDensity));
+            sinker.SetMaterial(new RigMaterial(0.5f));
             AddLine(simulation, upper, sinker, hasBobber ? 0.5f : TipLength);
 
             RigNode hook = simulation.AddNode("hook", 0.00005f, Vector3.up * (TipHeight - depth - 0.3f));
-            hook.SetBody(RigBody.Sphere(0.00005f, SteelDensity, 0.5f));
+            hook.SetShape(RigShape.Sphere(0.00005f, SteelDensity));
+            hook.SetMaterial(new RigMaterial(0.5f));
             AddLine(simulation, sinker, hook, 0.3f);
 
             ReelModel reel = simulation.AttachReel(simulation.Spans[0]);
@@ -382,7 +384,7 @@ namespace ClimbGames.ProjectF.Tests
             var simulation = CreateSimulation(CreateWater());
             RigNode tip = simulation.AddNode("tip", 1f, Vector3.up, true);
             RigNode bobber = simulation.AddNode("bobber", 0.008f, Vector3.up * 0.5f);
-            bobber.SetBody(CreateBobberBody());
+            bobber.SetShape(CreateBobberBody());
             AddLine(simulation, tip, bobber, 1.5f);
 
             var tracker = new RigContactTracker { LiftHeight = 0.25f };
@@ -424,7 +426,8 @@ namespace ClimbGames.ProjectF.Tests
             var simulation = CreateSimulation(environment);
             RigNode tip = simulation.AddNode("tip", 1f, Vector3.up * 2f, true);
             RigNode sinker = simulation.AddNode("sinker", 0.01f, Vector3.up * 1f);
-            sinker.SetBody(RigBody.Sphere(0.01f, LeadDensity, 0.5f));
+            sinker.SetShape(RigShape.Sphere(0.01f, LeadDensity));
+            sinker.SetMaterial(new RigMaterial(0.5f));
             AddLine(simulation, tip, sinker, 5f);
 
             var tracker = new RigContactTracker();

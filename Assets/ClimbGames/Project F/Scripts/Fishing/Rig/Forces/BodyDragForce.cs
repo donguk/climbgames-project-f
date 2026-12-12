@@ -15,9 +15,9 @@ namespace ClimbGames.ProjectF
                 if (node.IsKinematic)
                     continue;
 
-                RigBody body = node.Body;
-                double diameter = body.Diameter;
-                double scale = body.DragScale;
+                RigShape shape = node.Shape;
+                double diameter = shape.Diameter;
+                double scale = shape.DragScale;
                 if ((diameter > 0.0) == false || (scale > 0.0) == false)
                     continue;
 

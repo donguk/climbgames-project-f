@@ -62,8 +62,8 @@ namespace ClimbGames.ProjectF
             var nodes = simulation.Bodies;     // 줄 점이 있으면 함께
             for (int i = 0; i < nodes.Count; i++)
             {
-                if (IsLaunched(simulation, nodes[i]) && simulation.SetVelocity(nodes[i], velocity))
-                    nodes[i].Hanging?.ResetMotion();    // 매달린 몸체도 같은 속도 (각속도 0)
+                if (IsLaunched(simulation, nodes[i]))
+                    simulation.SetVelocity(nodes[i], velocity);     // 경첩 몸체도 같은 속도 (SetVelocity 가 몸체 속도를 맞추고 각속도를 0 으로)
             }
         }
 
@@ -155,7 +155,7 @@ namespace ClimbGames.ProjectF
             return plan.isValid;
         }
 
-        // 던지는 기준 위치: 던져지는 노드의 질량 중심 (매달린 몸체는 그 무게중심 위치에 질량을 둠)
+        // 던지는 기준 위치: 던져지는 노드의 질량 중심 (경첩 몸체는 그 무게중심 위치에 질량을 둠)
         static bool GetOrigin(RigSimulation simulation, out Vector3 origin)
         {
             Vector3 sum = Vector3.zero;
@@ -169,11 +169,11 @@ namespace ClimbGames.ProjectF
                 sum += nodes[i].Position * nodes[i].Mass;
                 mass += nodes[i].Mass;
 
-                RigHangingBody hanging = nodes[i].Hanging;
-                if (hanging != null)
+                RigHingedBody hinged = simulation.GetHingedBody(nodes[i]);
+                if (hinged != null)
                 {
-                    sum += hanging.GetCenter(nodes[i].Position) * hanging.Mass;
-                    mass += hanging.Mass;
+                    sum += hinged.Position * hinged.Mass;
+                    mass += hinged.Mass;
                 }
             }
 

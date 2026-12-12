@@ -285,11 +285,11 @@ namespace ClimbGames.ProjectF
             {
                 sum += nodes[i].Position * nodes[i].Mass;
                 mass += nodes[i].Mass;
-                RigHangingBody hanging = nodes[i].Hanging;
-                if (hanging != null)
+                RigHingedBody hinged = rig.Simulation.GetHingedBody(nodes[i]);
+                if (hinged != null)
                 {
-                    sum += hanging.GetCenter(nodes[i].Position) * hanging.Mass;
-                    mass += hanging.Mass;
+                    sum += hinged.Position * hinged.Mass;
+                    mass += hinged.Mass;
                 }
             }
             if (mass <= 0f)
@@ -629,7 +629,7 @@ namespace ClimbGames.ProjectF
             RigNode heavy = null;
             for (int i = 1; i < nodes.Count; i++)
             {
-                bool sinks = nodes[i].Mass > nodes[i].Body.Volume * RigFluid.WaterDensity;
+                bool sinks = nodes[i].Mass > nodes[i].Shape.Volume * RigFluid.WaterDensity;
                 if (sinks && (heavy == null || nodes[i].Mass > heavy.Mass))
                     heavy = nodes[i];
             }

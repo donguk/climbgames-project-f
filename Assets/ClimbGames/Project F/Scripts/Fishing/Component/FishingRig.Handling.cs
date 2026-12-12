@@ -68,7 +68,8 @@ namespace ClimbGames.ProjectF
         private FishThrustForce fishThrust;
         private bool hasFish;               // 줄 끝 노드가 물고기 질량·몸체를 가짐
         private float hookMass;             // 물고기를 붙이기 전 줄 끝 노드의 질량 (kg)
-        private RigBody hookBody;           // 물고기를 붙이기 전 줄 끝 노드의 몸체
+        private RigShape hookShape;         // 물고기를 붙이기 전 줄 끝 노드의 모양
+        private RigMaterial hookMaterial;   // 물고기를 붙이기 전 줄 끝 노드의 재질
 
         // 던진 채비가 처음 물에 닿음 (던질 때마다 RigLanded · RigGrounded 중 하나가 한 번)
         public event Action<RigContact> RigLanded;
@@ -95,7 +96,7 @@ namespace ClimbGames.ProjectF
 
                 int index = FindItem(RigItemKind.Bobber);
                 RigNode node = index >= 0 ? itemNodes[index] : simulation.EndNode;
-                return node != null && node.IsInWater;
+                return node != null && simulation.IsInWater(node);
             }
         }
         public RigNode HandNode => handNode;
@@ -299,9 +300,9 @@ namespace ClimbGames.ProjectF
                 endPull.Clear();
         }
 
-        // 물고기를 줄 끝 노드에 붙임: 노드 질량 = 바늘 + mass, 몸체 = body. position 이 유한하면 노드를 그 자리로 (속도 0).
+        // 물고기를 줄 끝 노드에 붙임: 노드 질량 = 바늘 + mass, 모양 · 재질 = shape · material. position 이 유한하면 노드를 그 자리로 (속도 0).
         // 추진은 FishThrust.Activate 로 따로 켬. 채비가 없으면 false.
-        public bool AttachFish(float mass, RigBody body, Vector3 position)
+        public bool AttachFish(float mass, RigShape shape, RigMaterial material, Vector3 position)
         {
             if (IsBuilt == false || simulation.EndNode == null)
                 return false;
@@ -311,26 +312,29 @@ namespace ClimbGames.ProjectF
 
             RigNode node = simulation.EndNode;
             hookMass = node.Mass;
-            hookBody = node.Body;
+            hookShape = node.Shape;
+            hookMaterial = node.Material;
             hasFish = true;
             node.SetMass(hookMass + MathUtility.NonNegative(mass));
-            node.SetBody(body);
+            node.SetShape(shape);
+            node.SetMaterial(material);
             if (position.IsFinite())
                 simulation.Teleport(node, position);
             return true;
         }
 
-        // 붙은 물고기의 질량·몸체를 바꿈 (잠긴 만큼 함께 끌리는 물, 땅 마찰)
-        public void SetFish(float mass, RigBody body)
+        // 붙은 물고기의 질량 · 모양 · 재질을 바꿈 (잠긴 만큼 함께 끌리는 물, 땅 마찰)
+        public void SetFish(float mass, RigShape shape, RigMaterial material)
         {
             if (hasFish == false || simulation == null || simulation.EndNode == null)
                 return;
 
             simulation.EndNode.SetMass(hookMass + MathUtility.NonNegative(mass));
-            simulation.EndNode.SetBody(body);
+            simulation.EndNode.SetShape(shape);
+            simulation.EndNode.SetMaterial(material);
         }
 
-        // 물고기를 풂: 줄 끝 노드를 바늘의 질량·몸체로 되돌리고 추진을 끔
+        // 물고기를 풂: 줄 끝 노드를 바늘의 질량 · 모양 · 재질로 되돌리고 추진을 끔
         public void DetachFish()
         {
             if (fishThrust != null)
@@ -343,7 +347,8 @@ namespace ClimbGames.ProjectF
                 return;
 
             simulation.EndNode.SetMass(hookMass);
-            simulation.EndNode.SetBody(hookBody);
+            simulation.EndNode.SetShape(hookShape);
+            simulation.EndNode.SetMaterial(hookMaterial);
         }
 
         void InitializeHandling(float drag)
@@ -644,7 +649,7 @@ namespace ClimbGames.ProjectF
         {
             for (int i = 0; i < items.Count; i++)
             {
-                if (items[i].Has(kind))    // 매달린 장비(찌)는 그 연결구 항목
+                if (items[i].Has(kind))    // 경첩 몸체 장비(찌)는 그 연결구 항목
                     return i;
             }
 

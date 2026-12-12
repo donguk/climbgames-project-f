@@ -45,7 +45,7 @@
 ## 폴더 구조 및 설명
 ```text
 Docs/
-├── Design/                         # 설계 문서 (rig-physics.md: 채비 물리 참고 문서)
+├── Design/                         # 설계 문서 (rig-physics.md: 채비 물리 참고 문서, rig-architecture.md: 채비 시스템 클래스 관계 · 업데이트 순서)
 ├── WorkLog/                        # 작업별 기록 (YYYY-MM-DD-<주제>.md)
 └── Backlog.md                      # 빠지거나 미룬 할 일 목록
 Assets/
@@ -57,7 +57,7 @@ Assets/
         │   ├── AppLauncher/        # 앱 시작 체크 작업        
         │   ├── Fishing/            # 낚시 시스템 루트
         │   │   ├── Actor/          # 1인칭 캐릭터 fsm
-        │   │   ├── Component/      # 채비 물리 연결(FishingRig)과 화면: 로드 휨, 장비 모델, 줄 그리기
+        │   │   ├── Component/      # 채비 물리 연결(FishingRig)과 화면: 로드 휨, 장비 모델 · 모델 모양(찌), 줄 그리기
         │   │   ├── Rig/            # 채비 물리 코어 (순수 C#, 어셈블리 ClimbGames.ProjectF.Rig)
         │   │   │   └── Forces/     # 힘 모듈 (중력, 부력, 저항, 줄 하중, 물고기 추진, 입질 당김)
         │   │   ├── Fish/           # 물고기

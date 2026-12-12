@@ -14,9 +14,9 @@ namespace ClimbGames.ProjectF
         private readonly string name;           // 진단용 이름
         private float mass;                     // 몸체 질량 (kg)
         private bool isKinematic;               // 위치 고정 노드 (힘·제약으로 움직이지 않고 목표 위치를 따라감)
-        private RigBody body;                   // 몸체 크기 (저항·부력·지면 접촉)
+        private RigShape shape;                 // 몸체 모양 (저항·부력·지면 접촉, 축은 늘 위)
+        private RigMaterial material;           // 지면 마찰 · 수면 감쇠
         private bool isLinePoint;               // 줄 점: 몸체 질량 0, 질량은 붙은 줄 조각의 줄 질량뿐 (RigSimulation 이 넣고 뺌)
-        private RigHangingBody hanging;         // 이 노드(연결구)에 매달린 몸체 (찌, 없으면 null). HangingBodyForce 가 풂
 
         internal double3 position;
         internal double3 velocity;
@@ -64,11 +64,8 @@ namespace ClimbGames.ProjectF
         public bool IsLinePoint => isLinePoint;
         internal double MassValue => mass + lineMass;
         public float InverseMass => isKinematic ? 0f : (float)(1.0 / (mass + lineMass));
-        public RigBody Body => body;
-        // 매달린 몸체 (없으면 null)
-        public RigHangingBody Hanging => hanging;
-        // 장비 질량 (kg): 몸체 + 매달린 몸체 (줄 질량 제외)
-        public float GearMass => hanging != null ? mass + hanging.Mass : mass;
+        public RigShape Shape => shape;
+        public RigMaterial Material => material;
         public Vector3 Position => RigMath.ToVector(position);
         public Vector3 Velocity => RigMath.ToVector(velocity);
         public Vector3 Force => RigMath.ToVector(force);
@@ -76,14 +73,17 @@ namespace ClimbGames.ProjectF
         public float StiffDamping => (float)(1.0 - solveMassRatio);
         // 몸체가 물에 잠긴 비율 (0 ~ 1)
         public float Submersion => (float)submersion;
-        // 몸체나 매달린 몸체가 물에 닿음
-        public bool IsInWater => submersion > 0.0 || (hanging != null && hanging.submersion > 0.0);
+        // 몸체가 물에 닿음 (이 노드에 붙은 경첩 몸체까지 보려면 RigSimulation.IsInWater)
+        public bool IsInWater => submersion > 0.0;
         public bool IsOnGround => isOnGround;
         // 스텝 시작에 조회한 이 노드 위치의 수면·지면 (없으면 Has 가 false)
         public bool HasWater => hasWater;
         public float WaterHeight => (float)waterHeight;
         public bool HasGround => hasGround;
         public float GroundHeight => (float)groundPoint.y;
+        // 스텝 시작에 조회한 지면 점과 법선 (경첩 몸체 머리는 이 점 · 법선의 평면을 땅으로 봄)
+        public Vector3 GroundPoint => RigMath.ToVector(groundPoint);
+        public Vector3 GroundNormal => RigMath.ToVector(groundNormal);
         // 스텝 시작에 조회한 이 노드 위치의 바람·물살 (m/s)
         public Vector3 Wind => RigMath.ToVector(wind);
         public Vector3 Current => RigMath.ToVector(current);
@@ -101,7 +101,7 @@ namespace ClimbGames.ProjectF
             solveInverse = isKinematic ? default : double3x3.identity / this.mass;
         }
 
-        // 줄 점: 몸체 질량 0 (질량 하한을 두지 않음: 1mg 하한이 14cm 줄(8mg)에 12% 를 더함), 크기 없는 몸체에 줄 지면 마찰
+        // 줄 점: 몸체 질량 0 (질량 하한을 두지 않음: 1mg 하한이 14cm 줄(8mg)에 12% 를 더함), 크기 없는 모양에 줄 지면 마찰
         // 질량은 RigSimulation 이 서브스텝마다 정하는 lineMass 뿐이므로, 줄 질량이 있는 구간에만 넣음
         internal static RigNode CreateLinePoint(double3 position, double3 velocity)
         {
@@ -109,7 +109,7 @@ namespace ClimbGames.ProjectF
             node.mass = 0f;
             node.isLinePoint = true;
             node.velocity = velocity;
-            node.body = new RigBody(0f, 0f, 0f, 0f, 1f, LinePointGroundFriction);
+            node.material = new RigMaterial(LinePointGroundFriction);
             return node;
         }
 
@@ -128,16 +128,14 @@ namespace ClimbGames.ProjectF
             kinematicTarget = position;
         }
 
-        // 매달린 몸체를 붙이거나(null 이면 뗌) 바꿈. 줄 점에는 붙이지 않음
-        public void SetHanging(RigHangingBody value)
+        public void SetShape(RigShape value)
         {
-            if (isLinePoint == false)
-                hanging = value;
+            shape = value;
         }
 
-        public void SetBody(RigBody value)
+        public void SetMaterial(RigMaterial value)
         {
-            body = value;
+            material = value;
         }
 
         // 힘 모듈이 서브스텝마다 부름 (유한하지 않은 힘은 버림)
@@ -199,8 +197,8 @@ namespace ClimbGames.ProjectF
             var clone = new RigNode(name, mass, position, isKinematic);
             clone.mass = mass;
             clone.isLinePoint = isLinePoint;
-            clone.body = body;
-            clone.hanging = hanging?.Clone();
+            clone.shape = shape;
+            clone.material = material;
             clone.velocity = velocity;
             clone.force = force;
             clone.stepStart = stepStart;

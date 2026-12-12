@@ -84,6 +84,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2403641997849806357}
   - component: {fileID: 4047242605581139983}
+  - component: {fileID: 2199286876214206045}
   m_Layer: 8
   m_Name: FishingBobber
   m_TagString: Untagged
@@ -122,6 +123,25 @@ MonoBehaviour:
   nodePoint: {x: 0, y: -0.0759, z: 0}
   lineAxis: {x: 0, y: 1, z: 0}
   maxTurnSpeed: 720
+--- !u!114 &2199286876214206045
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1365472744456977822}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ef18c7166f1070041a8e1f94511633d7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.RigModelShape
+  tail: {x: 0, y: -0.0759, z: 0}
+  axis: {x: 0, y: 1, z: 0}
+  length: 0.238
+  bodyStart: 0.116
+  bodyEnd: 0.175
+  centerOfMass: 0.145
+  diameter: 0.038
 --- !u!1 &1507056807563065699
 GameObject:
   m_ObjectHideFlags: 0

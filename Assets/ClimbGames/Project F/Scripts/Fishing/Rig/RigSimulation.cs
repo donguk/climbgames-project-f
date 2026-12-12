@@ -26,6 +26,7 @@ namespace ClimbGames.ProjectF
         private readonly List<RigNode> bodies = new List<RigNode>();       // 실제로 푸는 노드: 장비 노드 + 줄 점 (줄 순서)
         private readonly List<RigSpan> segments = new List<RigSpan>();     // 실제로 푸는 구간: 줄 점이 없는 구간 그대로, 있으면 그 조각들
         private readonly List<IRigForce> forces = new List<IRigForce>();
+        private readonly List<RigHingedBody> hingedBodies = new List<RigHingedBody>();    // 노드에 경첩으로 붙은 몸체 (찌)
         private readonly SpanSolver solver = new SpanSolver();
         private readonly double3[] sagPoints = new double3[SagSampleCount + 1];
         private readonly double[] sagLengths = new double[SagSampleCount + 1];
@@ -48,6 +49,8 @@ namespace ClimbGames.ProjectF
         // 줄 점 설정 (기본 꺼짐)
         public LinePointSettings LinePoints => linePoints;
         public IReadOnlyList<IRigForce> Forces => forces;
+        // 노드에 경첩으로 붙은 몸체 (찌, 붙인 순서)
+        public IReadOnlyList<RigHingedBody> HingedBodies => hingedBodies;
         // 줄 끝 노드 (바늘, 바늘을 문 물고기). 노드가 없으면 null.
         public RigNode EndNode => nodes.Count > 0 ? nodes[nodes.Count - 1] : null;
         // 복제본(Clone)은 같은 환경 객체를 함께 씀
@@ -143,6 +146,46 @@ namespace ClimbGames.ProjectF
             return rod;
         }
 
+        // 경첩 몸체(찌)를 노드에 붙임: 꼬리가 node 에 붙고 node 를 중심으로 돎. 노드 하나에 하나만.
+        // 노드가 이 시뮬레이션에 없거나, 줄 점이거나, 이미 몸체가 있거나, 몸체가 다른 노드에 붙어 있으면 false
+        public bool AttachHingedBody(RigNode node, RigHingedBody body)
+        {
+            if (node == null || body == null || body.node != null || node.IsLinePoint || nodes.Contains(node) == false || GetHingedBody(node) != null)
+                return false;
+
+            body.node = node;
+            body.PlaceTail(node.position);
+            body.ResetMotion();
+            hingedBodies.Add(body);
+            return true;
+        }
+
+        // 노드에 붙은 경첩 몸체 (없으면 null)
+        public RigHingedBody GetHingedBody(RigNode node)
+        {
+            if (node == null)
+                return null;
+
+            for (int i = 0; i < hingedBodies.Count; i++)
+            {
+                if (hingedBodies[i].node == node)
+                    return hingedBodies[i];
+            }
+            return null;
+        }
+
+        // 노드나 그 노드에 붙은 경첩 몸체가 물에 닿음 (착수 판정: 찌가 먼저 닿아도 연결구가 물에 들어간 것으로 봄)
+        public bool IsInWater(RigNode node)
+        {
+            if (node == null)
+                return false;
+            if (node.IsInWater)
+                return true;
+
+            RigHingedBody body = GetHingedBody(node);
+            return body != null && body.IsInWater;
+        }
+
         // 구간을 둘로 나누고 그 사이에 노드를 넣음 (위쪽 구간 길이 upperLength, 두 길이의 합은 그대로)
         // 노드는 두 노드를 잇는 직선 위 같은 비율 위치에, 같은 비율로 섞은 속도로 놓임 (줄 점이 있으면 그 자리가 들어가는 조각 위, 점 목록도 둘로 나눔)
         // 노드 목록에서는 위쪽 노드 바로 뒤에 들어감 (노드 순서 = 줄을 따라가는 순서)
@@ -234,6 +277,7 @@ namespace ClimbGames.ProjectF
                 RigNode point = RigNode.CreateLinePoint(node.position, node.IsKinematic ? double3.zero : node.velocity);
                 above.Join(below, point);
                 spans.Remove(below);
+                DetachHingedBodies(node);
                 nodes.Remove(node);
                 RebuildBodies();
                 return true;
@@ -256,6 +300,7 @@ namespace ClimbGames.ProjectF
                 spans.Remove(below);
             }
 
+            DetachHingedBodies(node);
             nodes.Remove(node);
             RebuildBodies();
             return true;
@@ -383,14 +428,14 @@ namespace ClimbGames.ProjectF
         }
 
         // 노드의 속도만 정함 (던지기). 위치 고정 노드와 유한하지 않은 값은 무시 (false)
-        // 매달린 몸체는 회전을 멈춤 (속도 점프가 연결구 가속도로 읽혀 몸체를 돌리지 않게)
+        // 그 노드의 경첩 몸체도 같은 속도로 두고 회전을 멈춤 (채비가 통째로 날아가게)
         public bool SetVelocity(RigNode node, Vector3 velocity)
         {
             if (node == null || node.IsKinematic || velocity.IsFinite() == false)
                 return false;
 
             node.velocity = RigMath.ToDouble(velocity);
-            node.Hanging?.ResetMotion();
+            GetHingedBody(node)?.ResetMotion();
             return true;
         }
 
@@ -410,15 +455,20 @@ namespace ClimbGames.ProjectF
             return true;
         }
 
-        // 위치 · 속도를 정함 (줄 점은 그대로). 위치 고정 노드는 속도 0, 매달린 몸체는 각속도 0
-        static void Place(RigNode node, Vector3 position, Vector3 velocity)
+        // 위치 · 속도를 정함 (줄 점은 그대로). 위치 고정 노드는 속도 0, 그 노드의 경첩 몸체는 꼬리를 노드에 두고 노드 속도 · 각속도 0
+        void Place(RigNode node, Vector3 position, Vector3 velocity)
         {
             node.position = RigMath.ToDouble(position);
             node.velocity = node.IsKinematic ? double3.zero : RigMath.ToDouble(velocity);
             node.stepStart = node.position;
             node.kinematicFrom = node.position;
             node.kinematicTarget = node.position;
-            node.Hanging?.ResetMotion();
+            RigHingedBody body = GetHingedBody(node);
+            if (body != null)
+            {
+                body.PlaceTail(node.position);
+                body.ResetMotion();
+            }
         }
 
         // 위치 고정 노드가 다음 Step 끝에 있을 위치 (Step 안에서 서브스텝마다 고르게 이동)
@@ -455,6 +505,8 @@ namespace ClimbGames.ProjectF
             }
 
             SampleEnvironment();
+            for (int i = 0; i < hingedBodies.Count; i++)
+                RigHingedSolver.Sample(hingedBodies[i], environment);
 
             for (int i = 0; i < segments.Count; i++)
                 segments[i].BeginStep();
@@ -472,10 +524,16 @@ namespace ClimbGames.ProjectF
                 {
                     solver.Solve(segments, subDeltaTime);
                     SolveContacts();
+                    SolveHingedBodies();
                 }
 
                 reel?.Release(subDeltaTime);
                 UpdateVelocities(subDeltaTime);
+                for (int i = 0; i < hingedBodies.Count; i++)
+                {
+                    if (RigHingedSolver.UpdateVelocity(hingedBodies[i], subDeltaTime) == false)
+                        invalidCount++;
+                }
 
                 for (int i = 0; i < segments.Count; i++)
                     segments[i].AccumulateTension(subDeltaTime);
@@ -563,11 +621,17 @@ namespace ClimbGames.ProjectF
                 node.velocity = velocity;
                 node.position = node.stepStart + velocity * deltaTime;
             }
+
+            for (int i = 0; i < hingedBodies.Count; i++)
+                RigHingedSolver.Integrate(hingedBodies[i], deltaTime);
         }
 
         // 서브스텝 시작: 쌓인 힘·저항을 비우고, 노드가 맡은 줄 질량과 물에 잠긴 비율을 다시 구함
         void PrepareNodes()
         {
+            for (int i = 0; i < hingedBodies.Count; i++)
+                RigHingedSolver.Prepare(hingedBodies[i]);
+
             for (int i = 0; i < bodies.Count; i++)
             {
                 RigNode node = bodies[i];
@@ -580,9 +644,9 @@ namespace ClimbGames.ProjectF
                 node.submersion = 0.0;
                 if (node.hasWater)
                 {
-                    RigBody body = node.Body;
-                    double height = body.SubmergeHeight;
-                    double bottom = node.position.y + body.Center - height * 0.5;
+                    RigShape shape = node.Shape;
+                    double height = shape.SubmergeHeight;
+                    double bottom = node.position.y + shape.Center - height * 0.5;
                     double ratio = (node.waterHeight - bottom) / height;
                     if (math.isfinite(ratio))
                         node.submersion = math.saturate(ratio);
@@ -694,9 +758,9 @@ namespace ClimbGames.ProjectF
                 if (node.IsKinematic || node.hasGround == false)
                     continue;
 
-                RigBody body = node.Body;
+                RigShape shape = node.Shape;
                 double3 normal = node.groundNormal;
-                double height = math.dot(node.position - node.groundPoint, normal) - body.BottomOffset;
+                double height = math.dot(node.position - node.groundPoint, normal) - shape.BottomOffset;
                 if (math.isfinite(height) == false)
                     continue;
 
@@ -704,7 +768,7 @@ namespace ClimbGames.ProjectF
                 {
                     // 서브스텝을 시작할 때 이미 지면 아래였던 깊이(몸체가 커짐, 지면 높이가 바뀜, 지면 아래로 옮김)는 속도로 바꾸지 않음
                     // 시작 위치도 같이 올림: 올린 거리 / dt 가 그대로 속도가 되면 노드가 지면에서 튀어 오름
-                    double startHeight = math.dot(node.stepStart - node.groundPoint, normal) - body.BottomOffset;
+                    double startHeight = math.dot(node.stepStart - node.groundPoint, normal) - shape.BottomOffset;
                     if (startHeight < 0.0)
                         node.stepStart -= normal * math.max(height, startHeight);
 
@@ -716,7 +780,7 @@ namespace ClimbGames.ProjectF
                 if (node.isOnGround == false)
                     continue;
 
-                double available = body.GroundFriction * node.contactPush - node.contactFriction;
+                double available = node.Material.GroundFriction * node.contactPush - node.contactFriction;
                 if ((available > 0.0) == false)
                     continue;
 
@@ -729,6 +793,26 @@ namespace ClimbGames.ProjectF
                 double reduce = math.min(length, available);
                 node.position -= slide * (reduce / length);
                 node.contactFriction += reduce;
+            }
+        }
+
+        // 경첩 몸체: 꼬리 ↔ 연결구 이음, 머리 ↔ 땅 접촉 (줄 · 노드 접촉 풀이 뒤, 반복마다)
+        void SolveHingedBodies()
+        {
+            for (int i = 0; i < hingedBodies.Count; i++)
+                RigHingedSolver.Solve(hingedBodies[i]);
+        }
+
+        // 노드에 붙은 경첩 몸체를 뺌 (노드를 뺄 때)
+        void DetachHingedBodies(RigNode node)
+        {
+            for (int i = hingedBodies.Count - 1; i >= 0; i--)
+            {
+                if (hingedBodies[i].node == node)
+                {
+                    hingedBodies[i].node = null;
+                    hingedBodies.RemoveAt(i);
+                }
             }
         }
 
@@ -809,6 +893,14 @@ namespace ClimbGames.ProjectF
                 int index = nodes.IndexOf(rod.Tip);
                 if (index >= 0)
                     clone.rod = rod.Clone(clone, clone.nodes[index]);
+            }
+
+            // 경첩 몸체: 상태까지 복사하고 복제본의 같은 자리 노드에 이음
+            for (int i = 0; i < hingedBodies.Count; i++)
+            {
+                int index = nodes.IndexOf(hingedBodies[i].node);
+                if (index >= 0)
+                    clone.hingedBodies.Add(hingedBodies[i].Clone(clone.nodes[index]));
             }
 
             return clone;

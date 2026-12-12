@@ -38,10 +38,10 @@ namespace ClimbGames.ProjectF.Tests
             return environment;
         }
 
-        static RigBody CreateBobberBody()
+        static RigShape CreateBobberBody()
         {
             // 지름 1cm, 부피 4cm³(다 잠기면 4g 을 띄움), 높이 4cm
-            return new RigBody(0.01f, 0.000004f, 0.04f);
+            return RigShape.Point(0.01f, 0.000004f, 0.04f);
         }
 
         static void Run(RigSimulation simulation, float duration)
@@ -101,10 +101,10 @@ namespace ClimbGames.ProjectF.Tests
         public void LeadSinker_TerminalSpeedInAir()
         {
             const float mass = 0.0005f;
-            RigBody body = RigBody.Sphere(mass, LeadDensity);
+            RigShape body = RigShape.Sphere(mass, LeadDensity);
             var simulation = CreateSimulation(new FlatEnvironment());
             RigNode sinker = simulation.AddNode("sinker", mass, Vector3.zero);
-            sinker.SetBody(body);
+            sinker.SetShape(body);
 
             Run(simulation, 30f);
 
@@ -120,10 +120,10 @@ namespace ClimbGames.ProjectF.Tests
         public void LeadSinker_TerminalSpeedInWater()
         {
             const float mass = 0.0005f;
-            RigBody body = RigBody.Sphere(mass, LeadDensity);
+            RigShape body = RigShape.Sphere(mass, LeadDensity);
             var simulation = CreateSimulation(CreateWater());
             RigNode sinker = simulation.AddNode("sinker", mass, Vector3.down);
-            sinker.SetBody(body);
+            sinker.SetShape(body);
 
             Run(simulation, 5f);
 
@@ -142,14 +142,14 @@ namespace ClimbGames.ProjectF.Tests
         {
             const float bobberMass = 0.001f;
             const float sinkerMass = 0.002f;
-            RigBody bobberBody = CreateBobberBody();
-            RigBody sinkerBody = RigBody.Sphere(sinkerMass, LeadDensity);
+            RigShape bobberBody = CreateBobberBody();
+            RigShape sinkerBody = RigShape.Sphere(sinkerMass, LeadDensity);
 
             var simulation = CreateSimulation(CreateWater());
             RigNode bobber = simulation.AddNode("bobber", bobberMass, new Vector3(0f, -0.008f, 0f));
             RigNode sinker = simulation.AddNode("sinker", sinkerMass, new Vector3(0f, -0.308f, 0f));
-            bobber.SetBody(bobberBody);
-            sinker.SetBody(sinkerBody);
+            bobber.SetShape(bobberBody);
+            sinker.SetShape(sinkerBody);
             simulation.AddSpan(bobber, sinker, 0.3f, LineStiffness, 1f);
 
             Run(simulation, 19f);
@@ -178,7 +178,7 @@ namespace ClimbGames.ProjectF.Tests
             var simulation = new RigSimulation { Environment = CreateWater() };
             simulation.AddForce(new BodyDragForce());
             RigNode hook = simulation.AddNode("hook", mass, Vector3.down * 5f);
-            hook.SetBody(RigBody.Sphere(mass, SteelDensity));
+            hook.SetShape(RigShape.Sphere(mass, SteelDensity));
             simulation.Teleport(hook, hook.Position, Vector3.right * 5f);
 
             float previous = 5f;
@@ -385,7 +385,7 @@ namespace ClimbGames.ProjectF.Tests
             var simulation = CreateSimulation(CreateWater());
             simulation.SubStepCount = 1;
             RigNode body = simulation.AddNode("body", mass, new Vector3(0f, 0.005f, 0f));
-            body.SetBody(new RigBody(0.01f, volume, 0.001f));
+            body.SetShape(RigShape.Point(0.01f, volume, 0.001f));
 
             Run(simulation, 9f);
 
@@ -422,7 +422,8 @@ namespace ClimbGames.ProjectF.Tests
             {
                 var simulation = CreateSimulation(CreateWater());
                 RigNode body = simulation.AddNode("body", mass, new Vector3(0f, 0.01f, 0f));
-                body.SetBody(new RigBody(0.01f, volume, height, 0f, 1f, 0f, k == 1 ? damping : 0f));
+                body.SetShape(RigShape.Point(0.01f, volume, height));
+                body.SetMaterial(new RigMaterial(0f, k == 1 ? damping : 0f));
 
                 Run(simulation, 0.3f);
                 int steps = Mathf.RoundToInt(0.3f / StepTime);
@@ -449,12 +450,12 @@ namespace ClimbGames.ProjectF.Tests
         {
             const float mass = 0.001f;
             const float windSpeed = 5f;
-            var body = new RigBody(0.02f, 0f, 0.02f);
+            var body = RigShape.Point(0.02f, 0f, 0.02f);
             var environment = new FlatEnvironment { Wind = Vector3.right * windSpeed };
             var simulation = CreateSimulation(environment);
             RigNode tip = simulation.AddNode("tip", 1f, Vector3.zero, true);
             RigNode node = simulation.AddNode("body", mass, Vector3.down);
-            node.SetBody(body);
+            node.SetShape(body);
             simulation.AddSpan(tip, node, 1f, LineStiffness, 1f);
 
             Run(simulation, 30f);
@@ -473,13 +474,13 @@ namespace ClimbGames.ProjectF.Tests
         {
             const float currentSpeed = 0.5f;
             const float length = 2f;
-            RigBody body = CreateBobberBody();
+            RigShape body = CreateBobberBody();
             FlatEnvironment environment = CreateWater();
             environment.Current = Vector3.right * currentSpeed;
             var simulation = CreateSimulation(environment);
             RigNode tip = simulation.AddNode("tip", 1f, Vector3.zero, true);
             RigNode bobber = simulation.AddNode("bobber", 0.001f, new Vector3(1f, 0.01f, 0f));
-            bobber.SetBody(body);
+            bobber.SetShape(body);
             RigSpan span = simulation.AddSpan(tip, bobber, length, LineStiffness, 1f);
 
             Run(simulation, 30f);
@@ -499,12 +500,13 @@ namespace ClimbGames.ProjectF.Tests
         public void FallingNode_StopsOnGround()
         {
             const float mass = 0.01f;
-            RigBody body = RigBody.Sphere(mass, LeadDensity, 0.5f);
+            RigShape body = RigShape.Sphere(mass, LeadDensity);
             var environment = new FlatEnvironment();
             environment.SetGround(0f);
             var simulation = CreateSimulation(environment);
             RigNode node = simulation.AddNode("sinker", mass, Vector3.up);
-            node.SetBody(body);
+            node.SetShape(body);
+            node.SetMaterial(new RigMaterial(0.5f));
 
             float lowest = float.MaxValue;
             int steps = Mathf.RoundToInt(3f / StepTime);
@@ -532,14 +534,15 @@ namespace ClimbGames.ProjectF.Tests
 
             float GetMoved(float friction)
             {
-                RigBody body = RigBody.Sphere(mass, LeadDensity, friction);
+                RigShape body = RigShape.Sphere(mass, LeadDensity);
                 var environment = new FlatEnvironment();
                 environment.SetGround(Vector3.zero, normal);
                 var simulation = new RigSimulation { Environment = environment };
                 simulation.AddForce(new GravityForce(Down));
                 Vector3 start = normal * body.BottomOffset;
                 RigNode node = simulation.AddNode("sinker", mass, start);
-                node.SetBody(body);
+                node.SetShape(body);
+                node.SetMaterial(new RigMaterial(friction));
 
                 Run(simulation, duration);
 
@@ -690,9 +693,11 @@ namespace ClimbGames.ProjectF.Tests
             RigNode bobber = simulation.AddNode("bobber", 0.001f, new Vector3(3f, 0f, 0f));
             RigNode sinker = simulation.AddNode("sinker", 0.002f, new Vector3(3f, -0.5f, 0f));
             RigNode hook = simulation.AddNode("hook", 0.00006f, new Vector3(3f, -0.8f, 0f));
-            bobber.SetBody(CreateBobberBody());
-            sinker.SetBody(RigBody.Sphere(0.002f, LeadDensity, 0.5f));
-            hook.SetBody(RigBody.Sphere(0.00006f, SteelDensity, 0.5f));
+            bobber.SetShape(CreateBobberBody());
+            sinker.SetShape(RigShape.Sphere(0.002f, LeadDensity));
+            sinker.SetMaterial(new RigMaterial(0.5f));
+            hook.SetShape(RigShape.Sphere(0.00006f, SteelDensity));
+            hook.SetMaterial(new RigMaterial(0.5f));
 
             simulation.AddSpan(tip, bobber, 5f, LineStiffness, 1f).SetLineBody(LineDiameter, LineDensity);
             simulation.AddSpan(bobber, sinker, 0.5f, LineStiffness, 1f).SetLineBody(LineDiameter, LineDensity);
@@ -761,6 +766,27 @@ namespace ClimbGames.ProjectF.Tests
                 Assert.AreEqual(simulation.Spans[i].Tension, clone.Spans[i].Tension, $"구간 {i} 장력");
                 Assert.AreEqual(simulation.Spans[i].WetRatio, clone.Spans[i].WetRatio, $"구간 {i} 젖은 비율");
             }
+        }
+
+        // 15. 노드 모양(RigShape.Point)은 축 위 몸통 구간으로 저장해도 세로 길이 · 중심 · 바닥 거리 · 잠김 높이를 그대로 돌려줌
+        [Test]
+        public void PointShape_KeepsHeightAndCenter()
+        {
+            float[] centers = { 0f, 0.015f, -0.01f, 0.004f };
+            const float height = 0.03f;
+            for (int i = 0; i < centers.Length; i++)
+            {
+                float center = centers[i];
+                RigShape shape = RigShape.Point(0.02f, 0.00002f, height, center);
+                Assert.AreEqual(height, shape.Height, 0f, $"세로 길이 (중심 {center})");
+                Assert.AreEqual(center, shape.Center, 1e-7f, $"중심 (중심 {center})");
+                Assert.AreEqual(Mathf.Max(0f, height * 0.5f - center), shape.BottomOffset, 1e-7f, $"바닥 거리 (중심 {center})");
+                Assert.AreEqual(height, shape.SubmergeHeight, 0f, $"잠김 높이 (중심 {center})");
+            }
+
+            RigShape point = RigShape.Point(0f, 0f, 0f);
+            Assert.AreEqual(RigShape.MinHeight, point.SubmergeHeight, 0f, "크기 없는 점의 잠김 높이는 하한");
+            Assert.AreEqual(0f, point.BottomOffset, 0f, "크기 없는 점은 지면에서 띄우지 않음");
         }
     }
 }

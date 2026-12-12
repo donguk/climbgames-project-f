@@ -72,6 +72,7 @@ namespace ClimbGames.ProjectF
     }
 
     // 찌 한 종의 기본 데이터: 줄에 묶지 않고 같은 거리의 연결구(RigItemKind.Connector)에 꼬리로 매달림
+    // 길이 · 몸통 · 지름 · 무게중심(mm)은 찌 모델에 모양 컴포넌트(RigModelShape)가 없을 때 쓰는 값 (있으면 채비를 만들 때 모델 값으로 덮음)
     [Serializable]
     public class FishingBobberSpec
     {
@@ -251,94 +252,91 @@ namespace ClimbGames.ProjectF
     }
 
     // 줄 위 장비 하나(노드 하나)를 물리 값으로 바꾼 것 (FishingGear.GetItemInfos)
-    // 연결구는 같은 거리의 찌를 매달린 몸체로 가짐 (HangingKind = Bobber)
+    // 연결구는 같은 거리의 찌를 경첩 몸체로 가짐 (HingedKind = Bobber)
     public readonly struct RigItemInfo
     {
         public readonly RigItemKind Kind;
         public readonly string Name;
         public readonly float Distance;     // 바늘에서의 줄 길이 (m)
         public readonly float Mass;         // 질량 (kg)
-        public readonly RigBody Body;       // 몸체 크기 (저항·부력·지면 접촉)
-        public readonly RigItemKind HangingKind;    // 매달린 장비 종류 (HasHanging 일 때만)
-        public readonly string HangingName;
-        private readonly RigHangingBodySettings hanging;
-        private readonly bool hasHanging;
+        public readonly RigShape Shape;     // 노드 모양 (저항·부력·지면 접촉)
+        public readonly RigMaterial Material;   // 지면 마찰 · 수면 감쇠
+        public readonly RigItemKind HingedKind;     // 경첩 몸체 장비 종류 (HasHinged 일 때만)
+        public readonly string HingedName;
+        private readonly RigHingedBodySettings hinged;
+        private readonly bool hasHinged;
 
-        public bool HasHanging => hasHanging;
+        public bool HasHinged => hasHinged;
+        // 경첩 몸체 값 (HasHinged 일 때만). 채비를 만들 때 모델 모양으로 덮은 뒤 Create 로 만듦
+        public RigHingedBodySettings HingedSettings => hinged;
 
-        public RigItemInfo(RigItemKind kind, string name, float distance, float mass, RigBody body)
+        public RigItemInfo(RigItemKind kind, string name, float distance, float mass, RigShape shape, RigMaterial material)
         {
             Kind = kind;
             Name = name;
             Distance = distance;
             Mass = mass;
-            Body = body;
-            HangingKind = kind;
-            HangingName = null;
-            hanging = default;
-            hasHanging = false;
+            Shape = shape;
+            Material = material;
+            HingedKind = kind;
+            HingedName = null;
+            hinged = default;
+            hasHinged = false;
         }
 
-        RigItemInfo(RigItemInfo item, RigItemKind hangingKind, string hangingName, RigHangingBodySettings settings)
+        RigItemInfo(RigItemInfo item, RigItemKind hingedKind, string hingedName, RigHingedBodySettings settings)
         {
             this = item;
-            HangingKind = hangingKind;
-            HangingName = hangingName;
-            hanging = settings;
-            hasHanging = true;
+            HingedKind = hingedKind;
+            HingedName = hingedName;
+            hinged = settings;
+            hasHinged = true;
         }
 
-        // 매달린 장비를 붙인 복사본
-        public RigItemInfo WithHanging(RigItemKind hangingKind, string hangingName, RigHangingBodySettings settings)
+        // 경첩 몸체 장비를 붙인 복사본
+        public RigItemInfo WithHinged(RigItemKind hingedKind, string hingedName, RigHingedBodySettings settings)
         {
-            return new RigItemInfo(this, hangingKind, hangingName, settings);
+            return new RigItemInfo(this, hingedKind, hingedName, settings);
         }
 
-        // 이 항목 또는 매달린 장비가 kind 인지
+        // 이 항목 또는 경첩 몸체 장비가 kind 인지
         public bool Has(RigItemKind kind)
         {
-            return Kind == kind || (hasHanging && HangingKind == kind);
-        }
-
-        // 매달린 몸체를 새로 만듦 (없으면 null). 노드마다 따로 가져야 하므로 부를 때마다 새것
-        public RigHangingBody CreateHanging()
-        {
-            return hasHanging ? hanging.Create(HangingName) : null;
+            return Kind == kind || (hasHinged && HingedKind == kind);
         }
     }
 
-    // 매달린 몸체 값 (RigHangingBody 를 만들 때 씀)
-    public readonly struct RigHangingBodySettings
+    // 경첩 몸체 값 (RigHingedBody 를 만들 때 씀)
+    public readonly struct RigHingedBodySettings
     {
         public readonly float Mass;             // kg
-        public readonly float Volume;           // 다 잠겼을 때 부피 (m³)
-        public readonly float Length;           // 꼬리 ~ 머리 (m)
-        public readonly float Diameter;         // m
         public readonly float CenterOfMass;     // 꼬리에서 무게중심 (m)
+        public readonly RigShape Shape;         // 막대 모양 (RigShape.Stick)
+        public readonly RigMaterial Material;   // 머리 지면 마찰 · 수면 감쇠
         public readonly float BendStiffness;    // 연결 굽힘 강성 (N·m/rad)
         public readonly float BendDamping;      // 연결 굽힘 감쇠 (N·m·s/rad)
-        public readonly float SurfaceDamping;   // 수면 감쇠 (N·s/m)
-        public readonly float BodyStart;        // 꼬리에서 몸통(부력 구간) 시작 (m)
-        public readonly float BodyLength;       // 몸통 길이 (m)
 
-        public RigHangingBodySettings(float mass, float volume, float length, float diameter, float centerOfMass,
-            float bendStiffness, float bendDamping, float surfaceDamping, float bodyStart, float bodyLength)
+        public RigHingedBodySettings(float mass, float centerOfMass, RigShape shape, RigMaterial material, float bendStiffness, float bendDamping)
         {
             Mass = mass;
-            Volume = volume;
-            Length = length;
-            Diameter = diameter;
             CenterOfMass = centerOfMass;
+            Shape = shape;
+            Material = material;
             BendStiffness = bendStiffness;
             BendDamping = bendDamping;
-            SurfaceDamping = surfaceDamping;
-            BodyStart = bodyStart;
-            BodyLength = bodyLength;
         }
 
-        public RigHangingBody Create(string name)
+        // 모델에서 읽은 기하(m)로 모양 · 무게중심만 바꾼 복사본. 부피(부력)는 데이터 값 그대로
+        public RigHingedBodySettings WithModelShape(float length, float bodyStart, float bodyLength, float diameter, float centerOfMass)
         {
-            return new RigHangingBody(name, Mass, Volume, Length, Diameter, CenterOfMass, BendStiffness, SurfaceDamping, BendDamping, BodyStart, BodyLength);
+            var shape = RigShape.Stick(length, diameter, Shape.Volume, bodyStart, bodyLength);
+            return new RigHingedBodySettings(Mass, centerOfMass, shape, Material, BendStiffness, BendDamping);
+        }
+
+        // 노드마다 따로 가져야 하므로 부를 때마다 새것
+        public RigHingedBody Create(string name)
+        {
+            return new RigHingedBody(name, Mass, CenterOfMass, Shape, Material, BendStiffness, BendDamping);
         }
     }
 
@@ -395,7 +393,7 @@ namespace ClimbGames.ProjectF
     public class FishingGear
     {
         private const float WaterDensity = 1000f;       // kg/m³
-        private const float ItemGroundFriction = 0.2f;  // 장비의 땅 마찰 계수 (땅 재질 데이터가 생기면 옮김)
+        private const float ItemGroundFriction = 0.5f;  // 장비의 땅 마찰 계수: 납 · 흙 · 풀 약 0.5 ~ 0.6, 줄 점과 같은 값 (땅 재질 데이터가 생기면 옮김)
         private const float MaxItemDistance = 100f;     // 바늘에서 장비까지 거리 상한 (m)
 
         private FishingLineSpec line;
@@ -449,7 +447,7 @@ namespace ClimbGames.ProjectF
             return new FishingGear(setup.leaderLineId, reel.id, rod.id);
         }
 
-        // 채비를 줄 위 장비(노드 하나씩) 목록으로: 찌는 같은 거리의 연결구에 매달린 몸체로 붙임
+        // 채비를 줄 위 장비(노드 하나씩) 목록으로: 찌는 같은 거리의 연결구에 경첩 몸체로 붙임
         // 찌에 맞는 연결구가 없으면 기본 연결구(찌고무)를 만들고 경고, 연결구 하나에 찌가 둘이면 뒤 것을 버리고 경고
         // 결과는 거리순이 아님 (기본 연결구는 끝에 붙음): 호출부가 정렬함
         public void GetItemInfos(RigSetup setup, List<RigItemInfo> result)
@@ -481,7 +479,7 @@ namespace ClimbGames.ProjectF
                     result.Add(GetItemInfo(new RigItem(RigItemKind.Connector, distance)));
                     index = result.Count - 1;
                 }
-                else if (result[index].HasHanging)
+                else if (result[index].HasHinged)
                 {
                     Debug.LogWarning($"[FishingGear] 연결구({distance:F2}m)에 찌가 이미 있어 찌 하나를 버림");
                     continue;
@@ -489,7 +487,7 @@ namespace ClimbGames.ProjectF
 
                 var connector = new FishingConnectorSpec(FindConnectorSpecId(setup, distance));
                 var spec = new FishingBobberSpec(bobber.specId);
-                result[index] = result[index].WithHanging(RigItemKind.Bobber, spec.name, GetBobberSettings(spec, connector));
+                result[index] = result[index].WithHinged(RigItemKind.Bobber, spec.name, GetBobberSettings(spec, connector));
             }
         }
 
@@ -501,7 +499,7 @@ namespace ClimbGames.ProjectF
             {
                 if (items[i].Kind != RigItemKind.Connector || Mathf.Abs(items[i].Distance - distance) >= 0.001f)
                     continue;
-                if (items[i].HasHanging == false)
+                if (items[i].HasHinged == false)
                     return i;
                 if (occupied < 0)
                     occupied = i;
@@ -522,7 +520,7 @@ namespace ClimbGames.ProjectF
 
         // 찌: 꼬리가 연결구에 붙은 막대. 다 잠기면 찌 질량 + 부력만큼의 물을 밀어냄
         // 연결구 값: 굽힘 강성 N·mm/rad → N·m/rad, 굽힘 감쇠 N·mm·s/rad → N·m·s/rad
-        static RigHangingBodySettings GetBobberSettings(FishingBobberSpec spec, FishingConnectorSpec connector)
+        static RigHingedBodySettings GetBobberSettings(FishingBobberSpec spec, FishingConnectorSpec connector)
         {
             float mass = MathUtility.ClampFinite(spec.massG, 0.1f, 500f, 8f) * 0.001f;
             float buoyancy = MathUtility.ClampFinite(spec.buoyancyG, 0f, 500f, 12f) * 0.001f;
@@ -534,7 +532,8 @@ namespace ClimbGames.ProjectF
             float damping = MathUtility.ClampFinite(spec.surfaceDamping, 0f, 100f, 0f) * mass;
             float bendStiffness = MathUtility.ClampFinite(connector.bendStiffness, 0f, 1000f, 0.2f) * 0.001f;
             float bendDamping = MathUtility.ClampFinite(connector.bendDamping, 0f, 1000f, 1f) * 0.001f;
-            return new RigHangingBodySettings(mass, (mass + buoyancy) / WaterDensity, length, diameter, center, bendStiffness, bendDamping, damping, bodyStart, height);
+            var shape = RigShape.Stick(length, diameter, (mass + buoyancy) / WaterDensity, bodyStart, height);
+            return new RigHingedBodySettings(mass, center, shape, new RigMaterial(ItemGroundFriction, damping), bendStiffness, bendDamping);
         }
 
         // 채비의 줄 위 장비 하나를 물리 값(질량 kg, 몸체 크기)으로. 찌는 GetItemInfos 가 연결구에 매닮
@@ -550,21 +549,21 @@ namespace ClimbGames.ProjectF
                     float mass = MathUtility.ClampFinite(spec.massG, 0.001f, 100f, 0.1f) * 0.001f;
                     float diameter = MathUtility.ClampFinite(spec.diameterMm, 0.1f, 100f, 2f) * 0.001f;
                     float density = MathUtility.ClampFinite(spec.density, 1f, 30000f, 1200f);
-                    return new RigItemInfo(item.kind, spec.name, distance, mass, new RigBody(diameter, mass / density, diameter, 0f, 1f, ItemGroundFriction));
+                    return new RigItemInfo(item.kind, spec.name, distance, mass, RigShape.Point(diameter, mass / density, diameter), new RigMaterial(ItemGroundFriction));
                 }
                 case RigItemKind.Bobber:
                 {
                     // 찌만 따로 받으면 기본 연결구(찌고무)에 매단 항목으로
                     var spec = new FishingBobberSpec(item.specId);
                     var connector = new FishingConnectorSpec(0);
-                    return GetItemInfo(new RigItem(RigItemKind.Connector, distance)).WithHanging(RigItemKind.Bobber, spec.name, GetBobberSettings(spec, connector));
+                    return GetItemInfo(new RigItem(RigItemKind.Connector, distance)).WithHinged(RigItemKind.Bobber, spec.name, GetBobberSettings(spec, connector));
                 }
                 case RigItemKind.Sinker:
                 {
                     var spec = new FishingSinkerSpec(item.specId);
                     float mass = MathUtility.ClampFinite(spec.massG, 0.01f, 1000f, 2f) * 0.001f;
                     float density = MathUtility.ClampFinite(spec.density, 1f, 30000f, 11340f);
-                    return new RigItemInfo(item.kind, spec.name, distance, mass, RigBody.Sphere(mass, density, ItemGroundFriction));
+                    return new RigItemInfo(item.kind, spec.name, distance, mass, RigShape.Sphere(mass, density), new RigMaterial(ItemGroundFriction));
                 }
                 case RigItemKind.Swivel:
                 {
@@ -572,7 +571,7 @@ namespace ClimbGames.ProjectF
                     float mass = MathUtility.ClampFinite(spec.massG, 0.001f, 100f, 0.3f) * 0.001f;
                     float diameter = MathUtility.ClampFinite(spec.diameterMm, 0.1f, 100f, 3f) * 0.001f;
                     float density = MathUtility.ClampFinite(spec.density, 1f, 30000f, 8500f);
-                    return new RigItemInfo(item.kind, spec.name, distance, mass, new RigBody(diameter, mass / density, diameter, 0f, 1f, ItemGroundFriction));
+                    return new RigItemInfo(item.kind, spec.name, distance, mass, RigShape.Point(diameter, mass / density, diameter), new RigMaterial(ItemGroundFriction));
                 }
                 default:
                 {
@@ -580,7 +579,7 @@ namespace ClimbGames.ProjectF
                     float mass = MathUtility.ClampFinite(spec.massG, 0.001f, 100f, 0.05f) * 0.001f;
                     float diameter = MathUtility.ClampFinite(spec.diameterMm, 0.1f, 100f, 5f) * 0.001f;
                     float density = MathUtility.ClampFinite(spec.density, 1f, 30000f, 7850f);
-                    return new RigItemInfo(RigItemKind.Hook, spec.name, distance, mass, new RigBody(diameter, mass / density, diameter, 0f, 1f, ItemGroundFriction));
+                    return new RigItemInfo(RigItemKind.Hook, spec.name, distance, mass, RigShape.Point(diameter, mass / density, diameter), new RigMaterial(ItemGroundFriction));
                 }
             }
         }

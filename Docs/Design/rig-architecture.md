@@ -1,0 +1,361 @@
+# 채비 시스템 구조 (Rig Architecture)
+
+채비 물리 코어, 그것을 씬에 잇는 `FishingRig`, 화면(View)이 서로 어떻게 참조하고 언제 업데이트되는지 그림으로 정리한 문서다.
+물리 계산 · 측정 · 한계는 [rig-physics.md](rig-physics.md) 에 있다.
+
+## 1. 범위와 읽는 법
+
+- 대상 폴더
+  - 코어: `Scripts/Fishing/Rig/` (순수 C#, 어셈블리 `ClimbGames.ProjectF.Rig`, Unity 컴포넌트를 모름)
+  - 연결 · 화면: `Scripts/Fishing/Component/`
+  - 바깥에서 쓰는 쪽: `Scripts/Fishing/Actor/`, `Scripts/Fishing/Fish/HookedFish.cs`, `Scripts/Player/FishingPlayer.cs`, `Scripts/Model/FishingGearSpec.cs`
+- 그림 기호 (Mermaid `classDiagram`)
+  - `A *-- B`: A 가 B 를 만들고 가짐 (B 의 수명이 A 에 묶임)
+  - `A --> B`: A 가 B 를 참조하거나 부름 (가지지는 않음)
+  - `A ..|> B`: A 가 인터페이스 B 를 구현
+  - `A ..> B`: A 가 B 를 그 자리에서만 씀 (정적 함수, 매개변수)
+- 클래스마다 관계를 만드는 필드 · 주요 메서드만 적었다. 모든 멤버를 적지 않는다.
+
+## 2. 클래스 관계
+
+### 2.1 코어 내부 (`Rig/`)
+
+```mermaid
+classDiagram
+    direction TB
+
+    class RigSimulation {
+        Nodes : List~RigNode~
+        Spans : List~RigSpan~
+        Bodies · Segments : 실제로 푸는 노드 · 구간 (줄 점 포함)
+        HingedBodies : List~RigHingedBody~
+        Forces : List~IRigForce~
+        Environment : IFishingEnvironment
+        Reel : ReelModel
+        Rod : RodModel
+        LinePoints : LinePointSettings
+        AddNode() AddSpan() AddForce()
+        AttachRod() AttachReel() AttachHingedBody()
+        GetHingedBody(node) IsInWater(node)
+        InsertNode() RemoveNode() Teleport()
+        Step(dt)
+        Clone()
+    }
+    class RigNode {
+        position · velocity · mass
+        Shape : RigShape
+        Material : RigMaterial
+        GroundPoint · GroundNormal
+        AddForce() AddDrag()
+    }
+    class RigShape {
+        <<struct>>
+        축 위 막대: Length · BodyStart · BodyLength
+        Diameter · Volume · DragScale
+        Point() Sphere() Stick()
+    }
+    class RigMaterial {
+        <<struct>>
+        GroundFriction · SurfaceDamping
+    }
+    class RigHingedBody {
+        Node : 연결구 노드
+        Mass · CenterOfMass · BendStiffness
+        Shape : RigShape (Stick)
+        Material : RigMaterial
+        position · velocity (무게중심)
+        direction · angularVelocity
+        GroundSupport · IsHeadOnGround · IsHeadHeld
+    }
+    class RigHingedSolver {
+        <<static>>
+        Sample() Integrate()
+        Solve() 이음 · 머리 접촉
+        UpdateVelocity()
+    }
+    class RigSpan {
+        Upper · Lower : RigNode
+        RestLength · Tension
+        Points : 줄 점 노드
+    }
+    class SpanSolver {
+        Solve(segments, dt)
+    }
+    class RodModel {
+        Tip : RigNode
+        SetPose(grip, axis, anchor)
+        Configure(RodSettings)
+    }
+    class ReelModel {
+        Span : 팁 쪽 RigSpan
+        Mode · DragForce · RetrieveSpeed
+    }
+    class IRigForce {
+        <<interface>>
+        Apply(simulation, dt)
+    }
+    class IFishingEnvironment {
+        <<interface>>
+        Sample(position) EnvironmentSample
+    }
+    class RigSnapshot {
+        Positions · Tensions · TensionPeaks
+        RestLengths · PointPositions
+        HingedDirections
+        Capture(simulation)
+    }
+    class RigContactTracker {
+        Contacts : 착수 · 착지 · 물에서 나옴
+        Update(simulation)
+    }
+    class CastPlanner {
+        <<static>>
+        TryPlan(clone, target) Launch() Prepare()
+    }
+
+    RigSimulation *-- RigNode
+    RigSimulation *-- RigSpan
+    RigSimulation *-- RigHingedBody : 찌 (로드 · 릴처럼 시뮬레이션이 가짐)
+    RigSimulation *-- SpanSolver
+    RigSimulation *-- RodModel
+    RigSimulation *-- ReelModel
+    RigSimulation *-- LinePointSettings
+    RigSimulation --> IRigForce : Forces
+    RigSimulation --> IFishingEnvironment : 스텝마다 노드당 1번 조회
+    RigNode *-- RigShape
+    RigNode *-- RigMaterial
+    RigHingedBody --> RigNode : 꼬리가 붙은 연결구
+    RigHingedBody *-- RigShape
+    RigHingedBody *-- RigMaterial
+    RigSpan --> RigNode : Upper · Lower
+    RodModel --> RigNode : Tip
+    ReelModel --> RigSpan : 팁 쪽 구간
+    RigSnapshot ..> RigSimulation : Capture
+    RigContactTracker ..> RigSimulation : Update
+    CastPlanner ..> RigSimulation : Clone 으로 미리 돌림
+
+    class Forces["Forces/ 힘 모듈"] {
+        GravityForce · BuoyancyForce
+        BodyDragForce · LineLoadForce
+        HingedBodyForce · EndPullForce
+        FishThrustForce
+    }
+    Forces ..|> IRigForce
+    FlatEnvironment ..|> IFishingEnvironment
+    Forces --> RigHingedBody : HingedBodyForce 가 힘 · 토크를 쌓음
+    RigSimulation ..> RigHingedSolver : 서브스텝 · 반복마다
+    RigHingedSolver ..> RigHingedBody : 강체 풀이
+```
+
+- 코어는 위쪽으로만 참조한다. `RigNode` · `RigSpan` 은 `RigSimulation` 을 모르고, 힘 모듈은 `Apply` 매개변수로 받은 시뮬레이션만 본다.
+- **노드는 질점, 경첩 몸체는 강체다.** `RigNode` 는 위치 · 속도 · 질량을 가진 질점이고, `RigHingedBody`(찌)는 무게중심 위치 · 속도와 축 방향 · 각속도를 가진 막대다. 꼬리는 연결구 노드에 이음 제약으로 붙는다. 노드는 몸체를 모르고, 몸체가 노드를 참조한다. 노드의 몸체는 `GetHingedBody(node)` 로 찾고, 노드나 그 몸체가 물에 닿았는지는 `IsInWater(node)` 로 본다.
+- **모양과 재질은 노드 · 몸체가 함께 쓴다.** `RigShape` 는 기준점에서 축을 따라 놓인 막대(부력은 몸통 구간)다. 노드는 축이 늘 위(`Point` · `Sphere`), 찌는 꼬리 → 머리(`Stick`)다. `RigMaterial` 은 지면 마찰 · 수면 감쇠다.
+- 힘 모듈은 `FishingRig.Build` 가 넣는다. 순서: `GravityForce` → `BuoyancyForce` → `BodyDragForce` → `LineLoadForce` → `HingedBodyForce` → `EndPullForce` → `FishThrustForce`.
+- 경첩 몸체 풀이는 정적 클래스 `RigHingedSolver` 에 모았다. `RigSimulation` 이 스텝 시작(머리 자리 환경 조회), 예측(`Integrate`), 반복마다(`Solve`: 꼬리 ↔ 연결구 이음, 머리 ↔ 땅 접촉 · 정지 마찰), 반복 뒤(`UpdateVelocity`: 속도 · 미끄럼 마찰)에 `HingedBodies` 를 돌며 부른다(3.2). 힘 모듈 `HingedBodyForce` 는 힘 · 토크만 쌓는다.
+
+### 2.2 코어와 Unity 쪽
+
+```mermaid
+classDiagram
+    direction TB
+
+    class FishingRig {
+        <<MonoBehaviour · 실행 순서 100>>
+        Simulation · Snapshot · RenderPositions
+        EndPosition · EndTension · LineLength
+        Build() Clear() Cast() HoldByHand() ReelIn()
+        SetDrag() SetRetrieveSpeed() SetEndPull() SetFish()
+        event RigLanded · RigGrounded · RigLifted
+    }
+    class FishingRodBender {
+        <<화면>>
+        GetRodPose() FollowTip()
+    }
+    class RigNodeView {
+        <<화면 × 5 종류>>
+        Apply() ApplyDirection()
+    }
+    class RigModelShape {
+        <<찌 모델의 모양>>
+        꼬리 + 축 위 거리: 길이 · 몸통 · 무게중심, 지름
+        GetShape() IsValid
+    }
+    class FishingLineView {
+        <<화면>>
+        Build() Apply()
+    }
+    class HookedFish {
+        <<실행 순서 200>>
+    }
+    class FishingStates {
+        Idle · Casting · Waiting · Fighting ...
+    }
+
+    FishingPlayer *-- FishingActor
+    FishingPlayer *-- FishingStates : FSM
+    FishingActor --> FishingRig : Build · 이벤트 구독
+    FishingActor --> FishingRod
+    FishingActor --> FishingReel : 드랙 값
+    FishingStates --> FishingRig : Cast · 릴 · Snapshot
+    HookedFish --> FishingRig : SetFish · FishThrust · EndPosition
+    FishingRig ..> FishingGear : Build 때 장비 값
+
+    FishingRig *-- RigSimulation : Build 에서 만듦
+    FishingRig *-- RigSnapshot : 지난 것 · 이번 것
+    FishingRig *-- RigContactTracker
+    FishingRig *-- RaycastFishingEnvironment
+    FishingRig --> EndPullForce : 입질 당김
+    FishingRig --> FishThrustForce : 물고기 추진
+    RaycastFishingEnvironment ..|> IFishingEnvironment
+    RigSimulation --> IFishingEnvironment
+
+    FishingRig --> FishingRodBender : 로드 자세 읽기 · 휨
+    FishingRig --> RigNodeView
+    FishingRig ..> RigModelShape : Build 때 찌 모양 · 무게중심
+    RigNodeView ..> RigModelShape : 꼬리 · 축
+    FishingRig --> FishingLineView
+    FishingRod --> FishingRodBender
+    FishingLineView ..> RaycastFishingEnvironment : 화면 줄 지면
+```
+
+- 연결 방향
+  - **코어 → Unity 참조는 없다.** Unity 쪽 값은 `FishingRig` 이 코어에 넣고(로드 자세, 릴 명령, 환경), 결과는 `RigSnapshot` 과 `FishingRig` 의 프로퍼티로 꺼낸다.
+  - **화면 → 물리 참조도 없다.** `RigNodeView` · `FishingLineView` · `FishingRodBender.FollowTip` 은 `FishingRig` 이 넘긴 보간 위치만 받는다. 예외는 로드 자세다. 물리가 `FishingRodBender.GetRodPose` 로 로드 뼈 위치를 읽는다.
+- `FishingRig` 은 `FishingRig.cs`(만들기 · 스텝 · 보간 · 화면 배포)와 `FishingRig.Handling.cs`(손으로 잡기, 장비 위치, 던지기, 착수 사건, 물고기 붙이기)로 나뉜 한 클래스다.
+- `FishingReel` 은 드랙 · 감기 속도 값만 가진다. 실제 줄 풀림은 `ReelModel` 이 하고, `FishingActor.SetDrag` 가 두 쪽에 같은 값을 넣는다.
+- 찌는 노드가 아니다. 연결구 노드에 경첩으로 붙은 `RigHingedBody` 이고, `RigNodeView.ApplyDirection` 이 연결구 위치 + 몸체 축으로 그린다.
+- 찌 모양은 찌 모델에 붙은 `RigModelShape` 가 정한다(편집은 `Scripts/Editor/RigModelShapeEditor`: 슬라이더 · 씬 핸들 · 모델에 맞추기). `FishingRig.Build` 가 모델 값을 미터로 읽어 장비 데이터의 길이 · 몸통 · 지름 · 무게중심을 덮는다(질량 · 부력은 데이터). `RigNodeView` 도 같은 꼬리 · 축으로 모델을 놓는다. 값이 범위 밖이면 둘 다 쓰지 않는다(`IsValid`). 물리 코어는 이 컴포넌트를 모르고 `RigShape` 값만 받는다.
+
+## 3. 한 프레임의 흐름
+
+### 3.1 Unity 이벤트 순서
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant In as FishingInputHandler
+    participant U as FSMUpdater (프레임워크)
+    participant A as FishingActor
+    participant R as FishingRig (100)
+    participant S as RigSimulation
+    participant F as HookedFish (200)
+    participant V as 화면 (RodBender · NodeView · LineView)
+
+    rect rgba(127,127,127,0.12)
+    note over In,V: Update (프레임마다)
+    In->>In: 입력 읽기 (릴 · 회전 · 이동)
+    U->>U: FSM Update: 캐릭터 회전 · 이동 (OnUpdate)
+    end
+
+    rect rgba(80,140,255,0.12)
+    note over In,V: FixedUpdate (0.02초마다, 프레임당 0 ~ 여러 번)
+    U->>R: FSM FixedUpdate (실행 순서 0): 상태가 릴 명령 · 던지기 · 끝 당김을 넣음, 지난 스텝 장력 · 줄 길이를 읽음
+    A->>R: (실행 순서 0, 에디터 테스트 키만) 줄 길이 · 찌 위치
+    R->>R: GetStepPose: 기록한 로드 자세에서 스텝 시각의 값 추정
+    R->>S: Rod.SetPose (팁이 고정이면 SetKinematicTarget)
+    R->>R: UpdateHandling: 손 노드 · 장비 미끄러짐 · 대기 줄 길이 · 착수 뒤 처리
+    R->>S: Step(0.02)
+    R->>R: 스냅샷 교대 후 Capture, 팁 로드 기준 위치 기록
+    R->>R: UpdateContacts: RigContactTracker → RigLanded · RigGrounded · RigLifted
+    R-->>A: 이벤트 → FishingEvent 발행
+    F->>R: 방금 스텝의 노드 상태로 질량 · 추진 값 갱신 (SetFish, FishThrust)
+    end
+
+    rect rgba(80,200,120,0.12)
+    note over In,V: LateUpdate (프레임마다, 애니메이션 뒤)
+    R->>R: RecordPose: 로드 자세 · 손 위치를 시각과 함께 기록
+    R->>R: Interpolate: 두 스냅샷 사이 보간 (팁은 지금 로드 자세에 붙임)
+    R->>V: FishingRodBender.FollowTip(팁)
+    R->>V: RigNodeView.Apply / ApplyDirection (찌)
+    R->>V: FishingLineView.Apply (노드 · 줄 점 · 줄 길이)
+    F->>F: EndPosition 을 따라 물고기 모델 배치
+    end
+```
+
+- FSM 은 프레임워크 `FSMUpdater`(실행 순서 0)가 돌린다. `FishingPlayer` 가 `FishingStateMachine` → `FishLifeStateMachine` → 패턴 FSM 을 부모 · 자식으로 이어, 이 순서로 업데이트된다.
+- 그래서 고정 스텝 안의 순서는 **FSM · `FishingActor`(둘 다 0, 둘 사이 순서는 정해지지 않음) → `FishingRig`(100) → `HookedFish`(200)** 이다.
+  - FSM 이 읽는 장력 · 줄 길이는 지난 스텝 값이다.
+  - `HookedFish` 는 방금 끝난 스텝을 읽는다.
+- 화면은 고정 스텝과 프레임이 어긋나므로 늘 **두 스냅샷 사이를 보간한 위치**를 쓴다(최대 한 스텝 늦음). 기즈모는 보간하지 않은 마지막 스텝 위치다.
+
+### 3.2 `RigSimulation.Step` 안
+
+```mermaid
+flowchart TD
+    A[줄 점 넣기 · 빼기 UpdateLinePoints] --> B[푸는 노드 · 구간 목록 RebuildBodies]
+    B --> C[고정 노드 이번 스텝 이동]
+    C --> D[환경 조회 SampleEnvironment<br/>노드당 1번: 수면 · 지면 점과 법선 · 바람 · 물살<br/>경첩 몸체는 머리 자리에서 1번]
+    D --> E[구간 · 릴 · 로드 BeginStep]
+    E --> S{{서브스텝 × 8}}
+    S --> F[힘 모듈 Apply → 로드 스프링<br/>HingedBodyForce: 찌 힘 · 토크]
+    F --> G[풀이 역질량 · 위치 예측 Integrate<br/>찌 예측 RigHingedSolver.Integrate]
+    G --> H[릴 감기 Wind]
+    H --> I{{반복 × 2}}
+    I --> J[구간 길이 SpanSolver]
+    J --> K[지면 접촉 SolveContacts]
+    K --> L[찌 이음 · 머리 접촉 RigHingedSolver.Solve]
+    L --> I
+    I --> M[릴 풀기 Release]
+    M --> N[속도 UpdateVelocities]
+    N --> O[찌 속도 · 각속도, 머리 미끄럼 마찰<br/>RigHingedSolver.UpdateVelocity]
+    O --> P[구간 장력 쌓기]
+    P --> S
+    S --> Q[구간 장력 평균 · 최대, 로드 EndStep]
+```
+
+자세한 계산은 [rig-physics.md 3.2](rig-physics.md#32-한-스텝) 이후에 있다.
+
+## 4. 값은 누가 쓰고 누가 읽나
+
+| 값 | 쓰는 곳 | 읽는 곳 | 읽는 시점 |
+|---|---|---|---|
+| 노드 위치 · 속도 | `RigSimulation.Step` (손 · 팁 고정 노드는 `SetKinematicTarget`) | `RigSnapshot.Capture`, `RigContactTracker`, `HookedFish` (노드 직접) | FixedUpdate, 스텝 직후 |
+| 화면 노드 · 줄 점 위치 | `FishingRig.Interpolate` (두 스냅샷 보간 + 팁 · 손 · 그립 이동 보정) | `RigNodeView`, `FishingLineView`, `FishingRodBender.FollowTip`, `HookedFish` (`EndPosition`) | LateUpdate |
+| 구간 장력 (평균 · 최대) | `RigSimulation.Step` | `RigSnapshot.TensionPeaks` → `FightingState` (팁 쪽, `LineTensionModel.Tick`), `FishingRig.EndTension` → `HookedFish.LineTension` | FixedUpdate (지난 스텝) |
+| 구간 줄 길이 | `ReelModel` (감기 · 풀기), `FishingRig.Handling` (대기 · 회수 길이 맞춤, 장비 미끄러짐) | 스냅샷 → 화면 줄, `FishingRig.LineLength` → `PlayerModel.SetLineLength` (FSM) | FixedUpdate · LateUpdate |
+| 찌 축 (`RigHingedBody`) | `RigHingedSolver` (예측 · 이음 · 머리 접촉) | 스냅샷 `HingedDirections` → 보간 → `RigNodeView.ApplyDirection` | LateUpdate |
+| `GroundSupport` · `IsHeadOnGround` · `IsHeadHeld` | `RigHingedSolver` | `FishingRig.OnDrawGizmos` (땅 접촉 기즈모)만 | 에디터 기즈모 |
+| 로드 자세 (그립 · 축 · 앵커) | `FishingRodBender.GetRodPose` (로드 뼈) | `FishingRig.RecordPose` (LateUpdate 기록) → `GetStepPose` (FixedUpdate 추정) → `RodModel.SetPose` | LateUpdate 기록, FixedUpdate 사용 |
+| 로드 휨 (화면) | `FishingRig` 이 보간한 팁 위치 | `FishingRodBender.FollowTip` | LateUpdate |
+| 릴 드랙 · 감기 속도 | `PlayerModel.DragKg` 구독 → `FishingActor.SetDrag`, FSM 상태 (`SetDrag` · `SetRetrieveSpeed`) | `ReelModel` | 다음 스텝 |
+| 입질 당김 · 물고기 | `BiteState` → `FishingRig.SetEndPull` → `EndPullForce`, `HookedFish` → `SetFish` · `FishThrust` | 힘 모듈 (`Apply`) | 다음 스텝 |
+| 수면 · 지면 · 바람 · 물살 | `RaycastFishingEnvironment.Sample` (레이캐스트, 바람 · 물살은 값) | `RigSimulation.SampleEnvironment` (스텝마다 노드당 1번), `FishingLineView` (`TrySampleGround`, 프레임마다 그린 점마다) | FixedUpdate · LateUpdate |
+| 착수 · 착지 · 물에서 나옴 | `RigContactTracker.Update` (`RigSimulation.IsInWater`: 노드나 그 경첩 몸체) | `FishingRig` 이벤트 → `FishingActor` → `FishingEvent` | FixedUpdate, 스텝 직후 |
+
+## 5. 만들기와 다시 만들기
+
+```mermaid
+sequenceDiagram
+    participant P as FishingPlayer
+    participant A as FishingActor
+    participant R as FishingRig
+    participant G as FishingGear
+    participant S as RigSimulation
+    participant V as 화면
+
+    P->>A: Initialize(model, spot)
+    A->>R: Build(gear, setup, lineLength)
+    R->>V: FishingRodBender.SetPower · SetRodSpec, GetRodPose
+    R->>G: GetItemInfos(setup) → RigItemInfo (팁에서 먼 순으로 정렬)
+    R->>S: new RigSimulation, Environment = RaycastFishingEnvironment, 줄 점 켬
+    R->>S: AddForce × 7
+    R->>S: AddNode(Tip) → AttachRod → Configure · Teleport
+    loop 장비마다
+        R->>S: AddNode · SetShape · SetMaterial, AddSpan (도래 아래는 목줄 값)
+        R->>R: 종류별 RigNodeView 짝짓기 (같은 종류는 팁에 가까운 것만)
+        R->>S: 찌면 AttachHingedBody (모델의 RigModelShape 가 있으면 모양 · 무게중심을 덮음)
+    end
+    R->>S: AttachReel(팁 쪽 구간), 잠금
+    R->>R: InitializeHandling, OnTopologyChanged
+    R->>V: 스냅샷 두 개 다시 찍기, 노드 ↔ 모델 연결, FishingLineView.Build(spans)
+    A->>R: 이벤트 구독 (RigLanded · RigGrounded · RigLifted)
+```
+
+- **노드 목록이 바뀔 때** (손으로 잡기 · 놓기의 `InsertNode` · `RemoveNode`, 만들기): `OnTopologyChanged` 가 스냅샷 두 개를 지금 상태로 다시 찍는다. 이 프레임은 보간 없이 지금 위치로 그리고, 노드 ↔ 모델 연결과 화면 줄을 다시 준비한다. `RemoveNode` 는 그 노드에 붙은 경첩 몸체도 뺀다.
+- **줄 점** (`LinePointSettings`): 스텝 시작(`UpdateLinePoints`)에 구간 길이 · 장력에 따라 넣고 뺀다. 노드 목록(`Nodes`)은 그대로이고, 푸는 목록(`Bodies` · `Segments`)만 바뀐다. 화면은 스냅샷의 `PointStarts` · `PointCounts` 로 구간별 점을 찾는다.
+- **던지기** (`FishingRig.Cast`)
+  - `CastPlanner.TryPlan` 이 시뮬레이션을 `Clone` 해서 미리 돌려 속도를 정한다.
+  - `CastPlanner.Launch` 가 실제 시뮬레이션에 그 속도를 넣는다.
+  - 착수 · 착지는 `RigContactTracker` 사건으로 끝난다.
+- **순간 이동 · 속도 지정** (`RigSimulation.Teleport` · `SetVelocity`): 노드를 옮기고 그 노드에 붙은 경첩 몸체를 꼬리가 노드에 오게 옮기며(순간 이동), 몸체 속도를 노드 속도로 · 각속도를 0 으로 둔다(`ResetMotion`).
+- **없애기** (`FishingRig.Clear`, `OnDisable`): 시뮬레이션을 버리고 모델 · 화면 줄을 숨기고 로드 휨을 푼다.

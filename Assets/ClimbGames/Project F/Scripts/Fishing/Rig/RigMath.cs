@@ -31,5 +31,27 @@ namespace ClimbGames.ProjectF
         {
             return math.all(math.isfinite(value));
         }
+
+        // 단위 벡터 (길이가 0 에 가깝거나 유한하지 않으면 zero)
+        public static double3 SafeNormalize(double3 value)
+        {
+            double size = math.length(value);
+            return size > 1e-12 && double.IsInfinity(size) == false ? value / size : double3.zero;
+        }
+
+        // 단위 벡터 axis 를 회전 벡터 turn (방향 = 회전축, 크기 = 각도 rad) 만큼 돌림 (로드리게스). 돌릴 수 없으면 axis 그대로
+        public static double3 Rotate(double3 axis, double3 turn)
+        {
+            double angle = math.length(turn);
+            if ((angle > 1e-12) == false || double.IsInfinity(angle))
+                return axis;
+
+            double3 unit = turn / angle;
+            double cos = math.cos(angle);
+            double sin = math.sin(angle);
+            double3 rotated = axis * cos + math.cross(unit, axis) * sin + unit * (math.dot(unit, axis) * (1.0 - cos));
+            double3 result = SafeNormalize(rotated);
+            return math.lengthsq(result) > 0.5 ? result : axis;
+        }
     }
 }

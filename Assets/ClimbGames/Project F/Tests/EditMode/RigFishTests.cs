@@ -28,9 +28,11 @@ namespace ClimbGames.ProjectF.Tests
         private static readonly Vector3 Down = Vector3.down * Gravity;
         private static readonly Vector3 Tip = new Vector3(0f, 1f, 0f);
 
-        static RigBody FishBody(float mass, float groundFriction = 0.2f)
+        // 물고기 모양 (물과 같은 밀도, 노드가 몸 높이의 가운데) · 재질 (땅 마찰)
+        static void SetFishBody(RigNode node, float mass, float groundFriction = 0.2f)
         {
-            return new RigBody(0f, mass / 1000f, BodyHeight, 0f, 1f, groundFriction);
+            node.SetShape(RigShape.Point(0f, mass / 1000f, BodyHeight));
+            node.SetMaterial(new RigMaterial(groundFriction));
         }
 
         // 수면 0 의 물에서, 고정된 팁(높이 1m)에 줄로 묶인 물고기 (줄은 팽팽한 길이)
@@ -51,7 +53,7 @@ namespace ClimbGames.ProjectF.Tests
             float mass = FishMass * (1f + AddedMassRatio);
             RigNode tip = simulation.AddNode("tip", 1f, Tip, true);
             fish = simulation.AddNode("fish", mass, fishPosition);
-            fish.SetBody(FishBody(mass));
+            SetFishBody(fish, mass);
             span = simulation.AddSpan(tip, fish, Vector3.Distance(Tip, fishPosition), LineStiffness, 1f);
             span.SetLineBody(LineDiameter, LineDensity);
             reel = simulation.AttachReel(span);
@@ -200,7 +202,7 @@ namespace ClimbGames.ProjectF.Tests
                 Vector3 position = new Vector3(3f, BodyHeight * 0.5f, 0f);
                 RigNode tip = simulation.AddNode("tip", 1f, Tip, true);
                 fish = simulation.AddNode("fish", FishMass, position);
-                fish.SetBody(FishBody(FishMass, 0.6f));
+                SetFishBody(fish, FishMass, 0.6f);
                 RigSpan span = simulation.AddSpan(tip, fish, Vector3.Distance(Tip, position), LineStiffness, 1f);
                 span.SetLineBody(LineDiameter, LineDensity);
                 simulation.AttachReel(span).Mode = ReelMode.Locked;
@@ -294,7 +296,7 @@ namespace ClimbGames.ProjectF.Tests
         public void EndNode_SwapMassAndBody_RestoresHook()
         {
             const float hookMass = 0.002f;
-            RigBody hookBody = RigBody.Sphere(hookMass, 7850f, 0.2f);
+            RigShape hookBody = RigShape.Sphere(hookMass, 7850f);
 
             var simulation = new RigSimulation { Environment = new FlatEnvironment() };
             simulation.AddForce(new GravityForce(Down));
@@ -302,13 +304,14 @@ namespace ClimbGames.ProjectF.Tests
             simulation.AddForce(thrust);
             RigNode tip = simulation.AddNode("tip", 1f, Tip, true);
             RigNode hook = simulation.AddNode("hook", hookMass, Tip + Vector3.down);
-            hook.SetBody(hookBody);
+            hook.SetShape(hookBody);
+            hook.SetMaterial(new RigMaterial(0.2f));
             RigSpan span = simulation.AddSpan(tip, hook, 1f, LineStiffness, 1f);
             Assert.AreSame(hook, simulation.EndNode, "줄 끝 노드");
 
             // 출렁이지 않게 그 무게로 늘어난 자리에 놓고 잼
             hook.SetMass(FishMass);
-            hook.SetBody(FishBody(FishMass));
+            SetFishBody(hook, FishMass);
             thrust.Activate(Vector3.right);
             simulation.Teleport(hook, Tip + Vector3.down * (1f + FishMass * Gravity / LineStiffness));
             RunPeak(simulation, 3f);
@@ -316,14 +319,15 @@ namespace ClimbGames.ProjectF.Tests
 
             thrust.Deactivate();
             hook.SetMass(hookMass);
-            hook.SetBody(hookBody);
+            hook.SetShape(hookBody);
+            hook.SetMaterial(new RigMaterial(0.2f));
             simulation.Teleport(hook, Tip + Vector3.down * (1f + hookMass * Gravity / LineStiffness));
             RunPeak(simulation, 3f);
 
             AssertFinite(simulation);
             Assert.AreEqual(hookMass, hook.Mass, 0f, "바늘 질량 (kg)");
-            Assert.AreEqual(hookBody.Volume, hook.Body.Volume, 0f, "바늘 몸체 부피 (m³)");
-            Assert.AreEqual(hookBody.Diameter, hook.Body.Diameter, 0f, "바늘 몸체 지름 (m)");
+            Assert.AreEqual(hookBody.Volume, hook.Shape.Volume, 0f, "바늘 몸체 부피 (m³)");
+            Assert.AreEqual(hookBody.Diameter, hook.Shape.Diameter, 0f, "바늘 몸체 지름 (m)");
             Assert.AreEqual(hookMass * Gravity, span.Tension, hookMass * Gravity * 0.1f, "바늘만 매단 장력 (N)");
         }
 
@@ -337,13 +341,14 @@ namespace ClimbGames.ProjectF.Tests
             simulation.AddForce(new GravityForce(Down));
             RigNode tip = simulation.AddNode("tip", 1f, Tip, true);
             RigNode hook = simulation.AddNode("hook", 0.002f, new Vector3(2f, 0f, 0f));
-            hook.SetBody(RigBody.Sphere(0.002f, 7850f, 0.2f));
+            hook.SetShape(RigShape.Sphere(0.002f, 7850f));
+            hook.SetMaterial(new RigMaterial(0.2f));
             simulation.AddSpan(tip, hook, 3f, LineStiffness, 1f);
             RunPeak(simulation, 1f);
             Assert.IsTrue(hook.IsOnGround, "바늘이 땅에 놓임");
 
             hook.SetMass(FishMass);
-            hook.SetBody(FishBody(FishMass));
+            SetFishBody(hook, FishMass);
             float maxSpeed = 0f;
             float maxHeight = 0f;
             for (int i = 0; i < 50; i++)

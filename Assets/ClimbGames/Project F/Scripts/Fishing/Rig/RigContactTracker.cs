@@ -74,7 +74,7 @@ namespace ClimbGames.ProjectF
             for (int i = 0; i < nodes.Count; i++)
             {
                 if (IsTracked(simulation, nodes[i]))
-                    states.Add(new NodeState { node = nodes[i], isWet = nodes[i].IsInWater, wasOnGround = nodes[i].IsOnGround, isArmed = true });
+                    states.Add(new NodeState { node = nodes[i], isWet = simulation.IsInWater(nodes[i]), wasOnGround = nodes[i].IsOnGround, isArmed = true });
             }
         }
 
@@ -112,12 +112,12 @@ namespace ClimbGames.ProjectF
                 if (state == null)
                 {
                     // 새로 들어온 노드는 지금 상태에서 시작
-                    states.Add(new NodeState { node = node, isWet = node.IsInWater, wasOnGround = node.IsOnGround, isArmed = true, isSeen = true });
+                    states.Add(new NodeState { node = node, isWet = simulation.IsInWater(node), wasOnGround = node.IsOnGround, isArmed = true, isSeen = true });
                     continue;
                 }
 
                 state.isSeen = true;
-                bool isInWater = node.IsInWater;
+                bool isInWater = simulation.IsInWater(node);
                 bool isOnGround = node.IsOnGround;
 
                 if (state.isArmed == false)

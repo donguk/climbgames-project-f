@@ -3,7 +3,7 @@
 namespace ClimbGames.ProjectF
 {
     // 바늘을 문 물고기
-    // - 줄에 걸린 동안(Bind) 물고기는 채비 물리의 줄 끝 노드: 노드 질량·몸체를 물고기 것으로 바꾸고(FishingRig.AttachFish),
+    // - 줄에 걸린 동안(Bind) 물고기는 채비 물리의 줄 끝 노드: 노드 질량 · 모양 · 재질을 물고기 것으로 바꾸고(FishingRig.AttachFish),
     //   추진력·물 저항은 힘 모듈(FishThrustForce)이 넣음 → 줄 장력은 목표값이 아니라 물리의 결과
     //   (붙잡으면 장력 = 추진력, 감으면 추진력 + 끌어오는 물 저항 + 가속, 급전환·박동은 충격·떨림으로)
     // - 이 컴포넌트는 스텝마다 노드 상태(잠긴 비율, 수면·땅 높이)를 읽어 질량, 헤엄 범위, 땅에 올라옴을 갱신하고 헤엄 의도를 힘 모듈에 넘김
@@ -20,7 +20,7 @@ namespace ClimbGames.ProjectF
         private const float DefaultBodyTop = 0.08f;     // 모델 렌더러가 없을 때 입 기준 등 높이 (m)
         private const float MaxPitch = 35f;             // 몸 최대 기울기 (deg, 보이는 회전만)
         private const float PulledOutDamping = 0.5f;    // 회수 중 속도 감쇠 (1/s): 물 밖에서는 물 저항이 없어 매달린 채 계속 흔들리지 않게
-        private const float DefaultGroundFriction = 0.2f;   // 땅 마찰 계수 기본값 (장비와 같은 값, Landed 클립이 바꿈)
+        private const float DefaultGroundFriction = 0.5f;   // 땅 마찰 계수 기본값 (장비와 같은 값, Landed 클립이 바꿈)
         private const float WaterDensity = 1000f;       // kg/m³
 
         [SerializeField] private Transform modelRoot;
@@ -47,7 +47,7 @@ namespace ClimbGames.ProjectF
         // 땅·얕은 물에 올라옴 (히스테리시스)
         private bool isStranded;
         private float strandTimer;                  // 진입(또는 탈출) 조건이 이어진 시간 (초)
-        private float groundFriction = -1f;         // 땅 마찰 계수 (RigBody.GroundFriction), 음수면 기본값
+        private float groundFriction = -1f;         // 땅 마찰 계수 (RigMaterial.GroundFriction), 음수면 기본값
         private float lieSign = 1f;                 // 눕는 방향 (±1, 올라올 때 한 번 정함)
         private float flopKick;                     // 퍼덕임 굴림 연출 가중치 (1 → 0)
 
@@ -248,7 +248,7 @@ namespace ClimbGames.ProjectF
             currentThrust = 0f;
             ResetStranded();
 
-            if (target.AttachFish(model.MassKg, GetBody(model.MassKg), transform.position) == false)
+            if (target.AttachFish(model.MassKg, GetShape(model.MassKg), GetMaterial(), transform.position) == false)
                 return false;
 
             rig = target;
@@ -280,12 +280,17 @@ namespace ClimbGames.ProjectF
             };
         }
 
-        // 줄 끝 노드의 몸체: 물과 같은 밀도(물속에서 중력과 부력이 비기고 물 밖에서는 몸무게가 그대로 걸림), 노드(입)가 몸 높이의 가운데
+        // 줄 끝 노드의 모양: 물과 같은 밀도(물속에서 중력과 부력이 비기고 물 밖에서는 몸무게가 그대로 걸림), 노드(입)가 몸 높이의 가운데
         // 물 저항은 힘 모듈이 넣으므로 지름은 0
-        RigBody GetBody(float mass)
+        RigShape GetShape(float mass)
         {
-            float friction = groundFriction >= 0f ? groundFriction : DefaultGroundFriction;
-            return new RigBody(0f, mass / WaterDensity, BodyHeight, 0f, 1f, friction);
+            return RigShape.Point(0f, mass / WaterDensity, BodyHeight);
+        }
+
+        // 줄 끝 노드의 재질: 땅 마찰 (Landed 클립이 바꿈, 정하지 않았으면 기본값)
+        RigMaterial GetMaterial()
+        {
+            return new RigMaterial(groundFriction >= 0f ? groundFriction : DefaultGroundFriction);
         }
 
         // 땅·얕은 물에 올라옴 (히스테리시스): 수심(수면 − 땅)이 몸 높이보다 얕거나 몸이 거의 물 밖이면 진입, 충분히 깊고 잠기면 탈출
@@ -340,7 +345,7 @@ namespace ClimbGames.ProjectF
             FishThrustForce thrust = rig.FishThrust;
             float submerged = Mathf.Clamp01(node.Submersion);
             float mass = model.MassKg * (1f + FishingPhysics.FishAddedMassRatio * submerged);
-            rig.SetFish(mass, GetBody(mass));
+            rig.SetFish(mass, GetShape(mass), GetMaterial());
 
             Vector3 position = node.Position;
             UpdateWaterRange(position, node.HasWater, node.WaterHeight);

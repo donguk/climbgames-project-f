@@ -1,0 +1,174 @@
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace ClimbGames.ProjectF
+{
+    // 줄 위 노드(연결구)에 경첩으로 붙은 강체: 꼬리찌처럼 한 끝(꼬리)이 연결구에 붙고, 무게중심 · 부력 중심이 따로 있음
+    // 노드를 참조만 하고 RigSimulation 이 가짐 (AttachHingedBody)
+    // 상태는 무게중심 위치 · 속도, 축 방향(꼬리 → 머리) · 각속도 (축 대칭이라 축을 도는 회전은 없음). 관성은 무게중심 둘레 막대 m·L²/12
+    // 풀이는 줄과 같은 XPBD 반복 안에서 (RigHingedSolver): 꼬리 ↔ 연결구 점 이음, 머리 ↔ 땅 위치 접촉 · 마찰
+    // 힘은 HingedBodyForce 가 쌓음: 중력, 부력(몸통 구간), 저항(지름의 구), 연결 굽힘 강성 · 감쇠
+    // 모양은 막대(RigShape.Stick): 부력은 그 안의 몸통 구간만 가짐 (꼬리 · 안테나 부피는 무시), 머리는 지름의 구로 땅에 닿음
+    public class RigHingedBody
+    {
+        private readonly string name;
+        private readonly float mass;                // 몸체 질량 (kg)
+        private readonly float centerOfMass;        // 꼬리에서 무게중심까지 (m, 0 ~ 길이)
+        private readonly RigShape shape;            // 막대 모양 (길이 · 몸통 구간 · 지름 · 부피)
+        private readonly RigMaterial material;      // 머리 지면 마찰 · 수면 감쇠
+        private readonly float bendStiffness;       // 연결 굽힘 강성 (N·m/rad): 축을 줄 방향으로 되돌리는 회전 스프링
+        private readonly float bendDamping;         // 연결 굽힘 감쇠 (N·m·s/rad): 회전 속도를 줄임 (고무의 내부 마찰, 고리의 축 마찰). 줄에 반작용을 주지 않으므로 절대 회전 기준
+
+        internal RigNode node;                      // 꼬리가 붙은 연결구 노드 (RigSimulation.AttachHingedBody 가 정함)
+        internal double3 position;                  // 무게중심 위치 (m)
+        internal double3 velocity;                  // 무게중심 속도 (m/s)
+        internal double3 direction = new double3(0.0, 1.0, 0.0);   // 축 방향 (꼬리 → 머리, 단위 벡터)
+        internal double3 angularVelocity;           // 각속도 (rad/s, 축에 수직)
+
+        // 서브스텝 상태 (RigHingedSolver)
+        internal double3 stepPosition;              // 서브스텝 시작의 무게중심 위치 (속도 갱신)
+        internal double3 stepDirection;             // 서브스텝 시작의 축 방향 (각속도 갱신)
+        internal double3 headStart;                 // 서브스텝 시작의 머리 위치 (마찰이 되돌리는 기준)
+        internal double3 force;                     // 이번 서브스텝에 쌓인 힘 (N, 무게중심)
+        internal double3 torque;                    // 이번 서브스텝에 쌓인 토크 (N·m, 무게중심 둘레)
+        internal double drag;                       // 저항 계수 (N·s/m): 힘 = drag × (fluid − 속도), 암시적으로 풂
+        internal double3 fluid;                     // 저항 기준 유체 속도 (m/s)
+        internal double surfaceStiffness;           // 수면에 걸친 동안 세로 부력 스프링 (N/m), 암시적으로 풂
+        internal double surfaceDamping;             // 수면에 걸친 동안 세로 감쇠 (N·s/m), 기준은 물살 세로 속도
+        internal double contactPush;                // 이번 서브스텝에 땅이 머리를 민 거리 합 (m)
+        internal double contactImpulse;             // 이번 서브스텝에 땅이 법선으로 민 양 (kg·m, ÷ dt² 이 받침 힘)
+        internal bool isHeadOnGround;               // 머리가 땅에 닿음 (마지막 서브스텝)
+        internal bool isHeadHeld;                   // 정지 마찰이 머리 미끄럼을 다 되돌림 (마지막 서브스텝)
+        internal double groundSupport;              // 땅이 머리를 받치는 힘 (N, 마지막 서브스텝, 닿지 않으면 0)
+
+        // 환경 (스텝마다 머리 자리에서 한 번 조회)
+        internal bool hasWater;
+        internal double waterHeight;
+        internal bool hasGround;
+        internal double3 groundPoint;
+        internal double3 groundNormal = new double3(0.0, 1.0, 0.0);
+        internal double3 wind;
+        internal double3 current;
+        internal double submersion;                 // 몸체가 물에 잠긴 비율 (0 ~ 1)
+        internal double buoyancyCenter;             // 꼬리에서 부력 중심까지 (m)
+
+        public string Name => name;
+        public RigNode Node => node;
+        public float Mass => mass;
+        public float CenterOfMass => centerOfMass;
+        public RigShape Shape => shape;
+        public RigMaterial Material => material;
+        public float BendStiffness => bendStiffness;
+        public float BendDamping => bendDamping;
+        // 무게중심 둘레 회전 관성 (kg·m², 축에 수직): 막대 m·L²/12
+        public double Inertia => mass * ((double)shape.Length * shape.Length / 12.0);
+        public Vector3 Position => RigMath.ToVector(position);
+        public Vector3 Velocity => RigMath.ToVector(velocity);
+        public Vector3 Direction => RigMath.ToVector(direction);
+        public Vector3 AngularVelocity => RigMath.ToVector(angularVelocity);
+        // 꼬리 · 머리 위치 (몸체 기준. 꼬리는 이음 풀이로 연결구와 거의 같음)
+        public Vector3 Tail => RigMath.ToVector(TailPoint);
+        public Vector3 Head => RigMath.ToVector(HeadPoint);
+        public float Submersion => (float)submersion;
+        public bool IsInWater => submersion > 0.0;
+        public float BuoyancyCenter => (float)buoyancyCenter;
+        // 땅이 머리를 받치는 힘 (N, 마지막 서브스텝, 닿지 않으면 0)
+        public float GroundSupport => (float)groundSupport;
+        // 머리가 땅에 닿아 있는지 · 정지 마찰로 붙잡혔는지 (마지막 서브스텝)
+        public bool IsHeadOnGround => isHeadOnGround;
+        public bool IsHeadHeld => isHeadHeld;
+        // 머리 자리에서 조회한 지면 (스텝마다)
+        public bool HasGround => hasGround;
+        public Vector3 GroundPoint => RigMath.ToVector(groundPoint);
+        public Vector3 GroundNormal => RigMath.ToVector(groundNormal);
+
+        internal double3 TailPoint => position - direction * centerOfMass;
+        internal double3 HeadPoint => position + direction * (shape.Length - (double)centerOfMass);
+
+        // mass 질량 (kg), centerOfMass 꼬리에서 무게중심 (m), shape 막대 모양 (RigShape.Stick, 다른 모양이면 막대로 맞춤),
+        // material 머리 지면 마찰 · 수면 감쇠, bendStiffness 연결 굽힘 강성 (N·m/rad), bendDamping 연결 굽힘 감쇠 (N·m·s/rad)
+        public RigHingedBody(string name, float mass, float centerOfMass, RigShape shape, RigMaterial material, float bendStiffness, float bendDamping = 0f)
+        {
+            this.name = name;
+            this.mass = Mathf.Max(RigNode.MinMass, MathUtility.PositiveOr(mass, RigNode.MinMass));
+            this.shape = RigShape.Stick(shape.Length, shape.Diameter, shape.Volume, shape.BodyStart, shape.BodyLength);
+            this.centerOfMass = Mathf.Clamp(MathUtility.NonNegative(centerOfMass), 0f, this.shape.Length);
+            this.material = material;
+            this.bendStiffness = MathUtility.NonNegative(bendStiffness);
+            this.bendDamping = MathUtility.NonNegative(bendDamping);
+            position = direction * this.centerOfMass;
+        }
+
+        // 축 방향을 정하고 움직임을 멈춤: 꼬리는 그 자리 (붙어 있으면 연결구 자리)에 둠. 유한하지 않거나 길이가 0 이면 무시
+        public void SetDirection(Vector3 value)
+        {
+            double3 axis = RigMath.ToDouble(value);
+            double size = math.length(axis);
+            if ((size > 1e-9) == false || double.IsInfinity(size))
+                return;
+
+            double3 tail = node != null ? node.position : TailPoint;
+            direction = axis / size;
+            position = tail + direction * centerOfMass;
+            ResetMotion();
+        }
+
+        // 각속도를 정함 (rad/s, 축 방향 성분은 버림): 꼬리를 중심으로 도는 것으로 보고 무게중심 속도도 맞춤. 유한하지 않으면 무시
+        public void SetAngularVelocity(Vector3 value)
+        {
+            double3 omega = RigMath.ToDouble(value);
+            if (RigMath.IsFinite(omega) == false)
+                return;
+
+            angularVelocity = omega - direction * math.dot(omega, direction);
+            double3 tailVelocity = node != null ? node.velocity : double3.zero;
+            velocity = tailVelocity + math.cross(angularVelocity, direction * centerOfMass);
+        }
+
+        // 움직임을 없앰: 무게중심 속도는 연결구 속도로 (붙어 있지 않으면 0), 각속도 0, 접촉 기록 지움 (순간 이동, 던지기)
+        public void ResetMotion()
+        {
+            velocity = node != null ? node.velocity : double3.zero;
+            angularVelocity = double3.zero;
+            groundSupport = 0.0;
+            isHeadOnGround = false;
+            isHeadHeld = false;
+        }
+
+        // 꼬리를 tail 에 두도록 몸체를 옮김 (축은 그대로)
+        internal void PlaceTail(double3 tail)
+        {
+            position = tail + direction * centerOfMass;
+            stepPosition = position;
+            stepDirection = direction;
+            headStart = HeadPoint;
+        }
+
+        // 상태까지 복사한 몸체. 노드는 복제본 시뮬레이션의 노드로 잇게 target 으로 받음
+        internal RigHingedBody Clone(RigNode target)
+        {
+            var clone = new RigHingedBody(name, mass, centerOfMass, shape, material, bendStiffness, bendDamping);
+            clone.node = target;
+            clone.position = position;
+            clone.velocity = velocity;
+            clone.direction = direction;
+            clone.angularVelocity = angularVelocity;
+            clone.stepPosition = stepPosition;
+            clone.stepDirection = stepDirection;
+            clone.headStart = headStart;
+            clone.isHeadOnGround = isHeadOnGround;
+            clone.isHeadHeld = isHeadHeld;
+            clone.groundSupport = groundSupport;
+            clone.hasWater = hasWater;
+            clone.waterHeight = waterHeight;
+            clone.hasGround = hasGround;
+            clone.groundPoint = groundPoint;
+            clone.groundNormal = groundNormal;
+            clone.wind = wind;
+            clone.current = current;
+            clone.submersion = submersion;
+            clone.buoyancyCenter = buoyancyCenter;
+            return clone;
+        }
+    }
+}

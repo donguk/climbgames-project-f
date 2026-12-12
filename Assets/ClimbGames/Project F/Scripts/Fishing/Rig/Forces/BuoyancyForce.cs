@@ -5,7 +5,7 @@ namespace ClimbGames.ProjectF
 {
     // 장비 몸체의 부력: 힘 = 잠긴 비율 × 물 밀도 × 몸체 부피 × 중력 가속도 (중력 반대 방향)
     // 잠긴 비율은 수면이 몸체 높이를 지나는 동안 0 → 1 로 바뀌므로, 찌는 무게와 부력이 맞는 깊이에서 멈춤
-    // 수면에 걸친 동안에는 몸체의 수면 감쇠(RigBody.SurfaceDamping)도 함께 넣음
+    // 수면에 걸친 동안에는 노드 재질의 수면 감쇠(RigMaterial.SurfaceDamping)도 함께 넣음
     public class BuoyancyForce : IRigForce
     {
         private Vector3 gravity;    // 중력 가속도 (m/s²)
@@ -34,8 +34,8 @@ namespace ClimbGames.ProjectF
                 if (node.IsKinematic || (node.submersion > 0.0) == false)
                     continue;
 
-                RigBody body = node.Body;
-                double volume = body.Volume;
+                RigShape shape = node.Shape;
+                double volume = shape.Volume;
                 if ((volume > 0.0) == false)
                     continue;
 
@@ -43,12 +43,13 @@ namespace ClimbGames.ProjectF
 
                 if (node.submersion < 1.0)
                 {
-                    double stiffness = liftSize * volume / body.SubmergeHeight;
+                    double stiffness = liftSize * volume / shape.SubmergeHeight;
                     node.AddDrag(up, stiffness * deltaTime, 0.0, double3.zero);
 
                     // 수면 감쇠: 수면에 걸친 몸체가 위아래로 움직이며 물결로 잃는 에너지
-                    if (body.SurfaceDamping > 0f)
-                        node.AddDrag(up, body.SurfaceDamping, 0.0, node.current);
+                    float damping = node.Material.SurfaceDamping;
+                    if (damping > 0f)
+                        node.AddDrag(up, damping, 0.0, node.current);
                 }
             }
         }

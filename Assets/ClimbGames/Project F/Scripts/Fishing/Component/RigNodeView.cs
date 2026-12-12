@@ -5,7 +5,8 @@ namespace ClimbGames.ProjectF
     // 장비 모델(찌·연결구·봉돌·도래·바늘)을 채비 물리에 맞춰 놓음. FishingRig 가 LateUpdate 에 부름.
     // - 줄 위 장비 (Apply): 위치는 보간한 노드 위치 (모델의 nodePoint 가 노드에 오게),
     //   회전은 모델의 lineAxis 가 줄 방향(위쪽 줄 방향과 아래쪽 줄 반대 방향의 평균)을 따라감. 회전 속도에 상한을 둠 (줄 방향이 갑자기 바뀌어도 모델이 튀지 않게)
-    // - 매달린 장비 (ApplyDirection, 찌): nodePoint(꼬리)가 연결구 노드에, lineAxis 가 물리가 푼 축(꼬리 → 머리)에 맞음. 물리 축이 이미 매끄러워 상한을 두지 않음
+    // - 경첩 몸체 장비 (ApplyDirection, 찌): nodePoint(꼬리)가 연결구 노드에, lineAxis 가 물리가 푼 축(꼬리 → 머리)에 맞음. 물리 축이 이미 매끄러워 상한을 두지 않음
+    // - 같은 오브젝트에 모델 모양(RigModelShape)이 있고 값이 맞으면 nodePoint · lineAxis 대신 그 꼬리 · 꼬리 → 머리 축을 씀 (물리 모양과 같은 축)
     // Rigidbody·조인트를 쓰지 않음
     public class RigNodeView : MonoBehaviour
     {
@@ -17,6 +18,7 @@ namespace ClimbGames.ProjectF
         [SerializeField, Range(30f, 3600f)] private float maxTurnSpeed = 720f;
 
         private bool hasPose;
+        private RigModelShape modelShape;   // 같은 오브젝트의 모델 모양 (없으면 null)
 
         // 다음 Apply 에서 회전 속도 상한 없이 바로 맞춤 (처음 놓을 때, 순간 이동)
         public void Snap()
@@ -47,7 +49,7 @@ namespace ClimbGames.ProjectF
             Place(position, rotation);
         }
 
-        // 매달린 장비: position 연결구 노드 위치, direction 물리 축 (꼬리 → 머리, zero 면 회전 그대로)
+        // 경첩 몸체 장비: position 연결구 노드 위치, direction 물리 축 (꼬리 → 머리, zero 면 회전 그대로)
         public void ApplyDirection(Vector3 position, Vector3 direction)
         {
             if (position.IsFinite() == false)
@@ -61,14 +63,31 @@ namespace ClimbGames.ProjectF
             Place(position, rotation);
         }
 
+        void Awake()
+        {
+            TryGetComponent(out modelShape);
+        }
+
+        // 모델 모양이 있고 값이 맞을 때만 그 꼬리 · 축을 씀 (물리 FishingRig.AttachHinged 와 같은 판정)
+        bool UsesModelShape()
+        {
+            return modelShape != null && modelShape.IsValid;
+        }
+
         Vector3 GetAxis()
         {
-            return lineAxis.sqrMagnitude > 1e-8f ? lineAxis.normalized : Vector3.up;
+            Vector3 axis = UsesModelShape() ? modelShape.Axis : lineAxis;
+            return axis.sqrMagnitude > 1e-8f ? axis.normalized : Vector3.up;
+        }
+
+        Vector3 GetNodePoint()
+        {
+            return UsesModelShape() ? modelShape.Tail : nodePoint;
         }
 
         void Place(Vector3 position, Quaternion rotation)
         {
-            transform.SetPositionAndRotation(position - rotation * Vector3.Scale(nodePoint, transform.lossyScale), rotation);
+            transform.SetPositionAndRotation(position - rotation * Vector3.Scale(GetNodePoint(), transform.lossyScale), rotation);
             hasPose = true;
         }
 

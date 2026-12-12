@@ -31,7 +31,7 @@ namespace ClimbGames.ProjectF
         [SerializeField] private RigNodeView sinkerView;
         [SerializeField] private RigNodeView swivelView;
         [SerializeField] private RigNodeView hookView;
-        [Tooltip("찌 연결구 (찌고무 · 스냅). 찌는 연결구에 매달린 몸체라 bobberView 가 따로 그림")]
+        [Tooltip("찌 연결구 (찌고무 · 스냅). 찌는 연결구에 붙은 경첩 몸체라 bobberView 가 따로 그림")]
         [SerializeField] private RigNodeView connectorView;
 
         [Header("Gizmos")]
@@ -46,9 +46,9 @@ namespace ClimbGames.ProjectF
         private readonly List<RigNode> itemNodes = new List<RigNode>();         // items 와 같은 순서의 노드
         private readonly List<RigNodeView> itemViews = new List<RigNodeView>(); // items 와 같은 순서의 모델 (없으면 null)
         private readonly List<RigNodeView> nodeViews = new List<RigNodeView>(); // 노드 순서 (팁·손은 null)
-        private readonly List<RigNodeView> hangingViews = new List<RigNodeView>();      // items 와 같은 순서, 매달린 장비(찌) 모델 (없으면 null)
-        private readonly List<RigNodeView> nodeHangingViews = new List<RigNodeView>();  // 노드 순서, 매달린 장비 모델 (없으면 null)
-        private readonly List<Vector3> renderHangingDirections = new List<Vector3>();   // 노드 순서, 이번 프레임에 보간한 매달린 몸체 축 (없으면 zero)
+        private readonly List<RigNodeView> hingedViews = new List<RigNodeView>();      // items 와 같은 순서, 경첩 몸체 장비(찌) 모델 (없으면 null)
+        private readonly List<RigNodeView> nodeHingedViews = new List<RigNodeView>();  // 노드 순서, 경첩 몸체 장비 모델 (없으면 null)
+        private readonly List<Vector3> renderHingedDirections = new List<Vector3>();   // 노드 순서, 이번 프레임에 보간한 경첩 몸체 축 (없으면 zero)
         private readonly List<Vector3> renderPositions = new List<Vector3>();   // 이번 프레임에 보간한 노드 위치
         private readonly List<float> renderRestLengths = new List<float>();     // 이번 프레임에 보간한 구간 줄 길이
         private readonly List<Vector3> renderPointPositions = new List<Vector3>();  // 이번 프레임에 보간한 줄 점 위치 (current.PointStarts · PointCounts 배치)
@@ -195,7 +195,7 @@ namespace ClimbGames.ProjectF
             if (bender.GetRodPose(out Vector3 grip, out Vector3 axis, out Vector3 anchor) == false)
                 return false;
 
-            gear.GetItemInfos(setup, items);    // 줄 위 장비 (찌는 연결구에 매달린 몸체)
+            gear.GetItemInfos(setup, items);    // 줄 위 장비 (찌는 연결구에 붙은 경첩 몸체)
             if (items.Count == 0)
                 return false;
 
@@ -211,7 +211,7 @@ namespace ClimbGames.ProjectF
             simulation.AddForce(new BuoyancyForce(gravity));
             simulation.AddForce(new BodyDragForce());
             simulation.AddForce(new LineLoadForce(gravity));
-            simulation.AddForce(new HangingBodyForce(gravity));
+            simulation.AddForce(new HingedBodyForce(gravity));
             endPull = new EndPullForce();
             fishThrust = new FishThrustForce();
             simulation.AddForce(endPull);
@@ -242,13 +242,8 @@ namespace ClimbGames.ProjectF
                 RigItemInfo item = items[i];
                 Vector3 position = anchor + down * (farthest + tipLength - item.Distance);
                 RigNode node = simulation.AddNode(item.Name, item.Mass, position);
-                node.SetBody(item.Body);
-                RigHangingBody hanging = item.CreateHanging();
-                if (hanging != null)
-                {
-                    node.SetHanging(hanging);
-                    hanging.SetDirection(-down);    // 처음엔 줄을 따라 위로 (곧 제 무게로 기욺)
-                }
+                node.SetShape(item.Shape);
+                node.SetMaterial(item.Material);
 
                 FishingGear lineGear = leaderStart >= 0 && i > leaderStart ? leaderGear : gear;
                 RigSpan span = simulation.AddSpan(upper, node, upperDistance - item.Distance, lineGear.LineStiffness, LineAxialDamping);
@@ -256,7 +251,10 @@ namespace ClimbGames.ProjectF
 
                 itemNodes.Add(node);
                 itemViews.Add(TakeView(item.Kind));
-                hangingViews.Add(item.HasHanging ? TakeView(item.HangingKind) : null);
+                RigNodeView hingedView = item.HasHinged ? TakeView(item.HingedKind) : null;
+                hingedViews.Add(hingedView);
+                if (item.HasHinged)
+                    AttachHinged(node, item, hingedView, down);
                 upper = node;
                 upperDistance = item.Distance;
             }
@@ -300,9 +298,9 @@ namespace ClimbGames.ProjectF
             itemNodes.Clear();
             itemViews.Clear();
             nodeViews.Clear();
-            hangingViews.Clear();
-            nodeHangingViews.Clear();
-            renderHangingDirections.Clear();
+            hingedViews.Clear();
+            nodeHingedViews.Clear();
+            renderHingedDirections.Clear();
             renderPositions.Clear();
             renderRestLengths.Clear();
             renderPointPositions.Clear();
@@ -332,6 +330,23 @@ namespace ClimbGames.ProjectF
                 view.gameObject.SetActive(isActive);
         }
 
+        // 경첩 몸체(찌)를 만들어 노드에 붙임. 찌 모델에 모양 컴포넌트가 있고 값이 맞으면 기하 · 무게중심은 모델 값 (없으면 장비 데이터)
+        void AttachHinged(RigNode node, RigItemInfo item, RigNodeView view, Vector3 down)
+        {
+            RigHingedBodySettings settings = item.HingedSettings;
+            if (view != null && view.TryGetComponent(out RigModelShape modelShape))
+            {
+                if (modelShape.GetShape(out float length, out float bodyStart, out float bodyLength, out float diameter, out float centerOfMass))
+                    settings = settings.WithModelShape(length, bodyStart, bodyLength, diameter, centerOfMass);
+                else
+                    Debug.LogWarning($"[FishingRig] {view.name} 의 모델 모양(RigModelShape) 값이 범위 밖이라 장비 데이터 모양을 씀");
+            }
+
+            RigHingedBody body = settings.Create(item.HingedName);
+            if (simulation.AttachHingedBody(node, body))
+                body.SetDirection(-down);   // 처음엔 줄을 따라 위로 (곧 제 무게로 기욺)
+        }
+
         int FindLastIndex(RigItemKind kind)
         {
             for (int i = items.Count - 1; i >= 0; i--)
@@ -345,7 +360,7 @@ namespace ClimbGames.ProjectF
 
         bool IsViewUsed(RigNodeView view)
         {
-            return view != null && (itemViews.Contains(view) || hangingViews.Contains(view));
+            return view != null && (itemViews.Contains(view) || hingedViews.Contains(view));
         }
 
         // 종류에 맞는 모델. 이미 다른 노드가 쓰고 있으면 null (같은 종류가 여럿일 때)
@@ -375,14 +390,14 @@ namespace ClimbGames.ProjectF
             gripPrevious = gripCurrent;
 
             nodeViews.Clear();
-            nodeHangingViews.Clear();
+            nodeHingedViews.Clear();
             var nodes = simulation.Nodes;
             for (int i = 0; i < nodes.Count; i++)
             {
                 int index = itemNodes.IndexOf(nodes[i]);
                 RigNodeView view = index >= 0 ? itemViews[index] : null;
                 nodeViews.Add(view);
-                nodeHangingViews.Add(index >= 0 ? hangingViews[index] : null);
+                nodeHingedViews.Add(index >= 0 ? hingedViews[index] : null);
             }
 
             if (lineView != null)
@@ -464,16 +479,16 @@ namespace ClimbGames.ProjectF
             interpolatedPositions.Clear();
             interpolatedPositions.AddRange(renderPositions);
 
-            // 매달린 몸체 축: 두 스냅샷 사이 구면 보간 (노드 수가 다르거나 한쪽이 없으면 이번 값)
-            var directionsFrom = previous.HangingDirections;
-            var directionsTo = current.HangingDirections;
-            renderHangingDirections.Clear();
+            // 경첩 몸체 축: 두 스냅샷 사이 구면 보간 (노드 수가 다르거나 한쪽이 없으면 이번 값)
+            var directionsFrom = previous.HingedDirections;
+            var directionsTo = current.HingedDirections;
+            renderHingedDirections.Clear();
             for (int i = 0; i < directionsTo.Count; i++)
             {
                 Vector3 direction = directionsTo[i];
                 if (directionsFrom.Count == directionsTo.Count && directionsFrom[i] != Vector3.zero && direction != Vector3.zero)
                     direction = Vector3.Slerp(directionsFrom[i], direction, ratio);
-                renderHangingDirections.Add(direction);
+                renderHingedDirections.Add(direction);
             }
 
             // 줄 길이도 같은 비율로 보간: 위치만 보간하면 줄 길이가 빨리 바뀔 때(장비 미끄러짐, 릴) 화면 줄이
@@ -595,13 +610,13 @@ namespace ClimbGames.ProjectF
                 view.Apply(position, toUpper, toLower, deltaTime);
             }
 
-            // 매달린 장비(찌): 연결구 위치에 꼬리, 물리가 푼 축 방향
-            count = Mathf.Min(renderPositions.Count, Mathf.Min(nodeHangingViews.Count, renderHangingDirections.Count));
+            // 경첩 몸체 장비(찌): 연결구 위치에 꼬리, 물리가 푼 축 방향
+            count = Mathf.Min(renderPositions.Count, Mathf.Min(nodeHingedViews.Count, renderHingedDirections.Count));
             for (int i = 1; i < count; i++)
             {
-                RigNodeView view = nodeHangingViews[i];
+                RigNodeView view = nodeHingedViews[i];
                 if (view != null)
-                    view.ApplyDirection(renderPositions[i], renderHangingDirections[i]);
+                    view.ApplyDirection(renderPositions[i], renderHingedDirections[i]);
             }
         }
 
@@ -646,24 +661,45 @@ namespace ClimbGames.ProjectF
                     Gizmos.color = Color.cyan;
                 else if (node.IsOnGround)
                     Gizmos.color = orange;
-                else if (node.IsInWater)
+                else if (simulation.IsInWater(node))
                     Gizmos.color = Color.blue;
                 else
                     Gizmos.color = Color.yellow;
                 Gizmos.DrawWireSphere(position, nodeGizmoRadius);
 
-                // 매달린 몸체: 꼬리 ~ 머리 축(물에 잠기면 파랑), 무게중심 점
-                RigHangingBody hanging = node.Hanging;
-                if (hanging != null)
+                // 경첩 몸체: 꼬리 ~ 머리 축(물에 잠기면 파랑), 무게중심 점
+                RigHingedBody hinged = simulation.GetHingedBody(node);
+                if (hinged != null)
                 {
-                    Gizmos.color = hanging.IsInWater ? Color.blue : Color.yellow;
-                    Gizmos.DrawLine(position, position + hanging.Direction * hanging.Length);
-                    Gizmos.DrawSphere(hanging.GetCenter(position), nodeGizmoRadius * 0.4f);
+                    Gizmos.color = hinged.IsInWater ? Color.blue : Color.yellow;
+                    Gizmos.DrawLine(hinged.Tail, hinged.Head);
+                    Gizmos.DrawSphere(hinged.Position, nodeGizmoRadius * 0.4f);
+                    if (hinged.HasGround)
+                        DrawHingedGround(hinged, orange);
                 }
 
                 if (drawNodeLabels)
                     UnityEditor.Handles.Label(position + Vector3.up * nodeGizmoRadius * 2f, node.Name);
             }
+        }
+
+        // 경첩 몸체의 머리 땅 (RigHingedSolver): 머리 자리에서 조회한 지면 점과 머리 끝의 구(반지름 = 지름 / 2)
+        // 조회 점 → 머리 (회색): 레이캐스트가 엉뚱한 면을 잡았는지 봄
+        // 머리 구: 땅에 닿으면 주황 (정지 마찰로 붙잡히면 채운 구), 없으면 회색
+        static void DrawHingedGround(RigHingedBody hinged, Color touch)
+        {
+            Vector3 head = hinged.Head;
+            Vector3 point = hinged.GroundPoint;
+            float radius = hinged.Shape.Diameter * 0.5f;
+
+            Gizmos.color = Color.gray;
+            Gizmos.DrawLine(head, point);
+            Gizmos.DrawSphere(point, radius * 0.3f);
+
+            Gizmos.color = hinged.IsHeadOnGround ? touch : Color.gray;
+            Gizmos.DrawWireSphere(head, radius);
+            if (hinged.IsHeadHeld)
+                Gizmos.DrawSphere(head, radius * 0.5f);
         }
 #endif
     }
