@@ -14,6 +14,8 @@ namespace ClimbGames.ProjectF
         private const float SettleSpeed = 0.01f;        // 이 속력(m/s) 아래면 멈춘 것으로 봄
         private const float SettleHoldTime = 0.5f;      // 이 시간(초) 동안 계속 아래여야 멈춘 것
 
+        private const float EquipmentDistance = 0.8f;    // 장비를 하나씩 달 때 처음 거리 (m)
+
         [SerializeField] private FishingRig rig;
         [Tooltip("로드를 흔들 때 돌리는 트랜스폼 (로드의 부모)")]
         [SerializeField] private Transform rodPivot;
@@ -92,6 +94,7 @@ namespace ClimbGames.ProjectF
         private int groundedCount;
         private int liftedCount;
         private string lastEvent = "-";
+        private float equipmentDistance = EquipmentDistance;    // 장비를 하나씩 달 자리: 바늘에서의 거리 (m)
 
         public FishingRig Rig => rig;
         public bool IsSwinging => isSwinging;
@@ -133,6 +136,7 @@ namespace ClimbGames.ProjectF
             rig.RigLanded += OnRigLanded;
             rig.RigGrounded += OnRigGrounded;
             rig.RigLifted += OnRigLifted;
+            rig.EquipmentChanged += OnEquipmentChanged;
         }
 
         void OnDisable()
@@ -143,6 +147,7 @@ namespace ClimbGames.ProjectF
             rig.RigLanded -= OnRigLanded;
             rig.RigGrounded -= OnRigGrounded;
             rig.RigLifted -= OnRigLifted;
+            rig.EquipmentChanged -= OnEquipmentChanged;
         }
 
         void Update()
@@ -194,16 +199,22 @@ namespace ClimbGames.ProjectF
                 2 => RigSetup.CreateLeaderRig(),
                 _ => RigSetup.CreateBobberRig(),
             };
+            if (rig != null)
+            {
+                FishingEquipmentFactory.RemoveAll(rig);
+                if (FishingEquipmentFactory.AttachAll(rig, gear, setup, rodPivot) == false)
+                    Debug.LogWarning("[RigTestDriver] 달지 못한 장비가 있음 (장비 프리팹 주소 확인)");
+            }
             Rebuild();
         }
 
-        // 지금 채비를 로드 끝에서 다시 늘어뜨림
+        // 지금 달린 장비로 채비를 로드 끝에서 다시 늘어뜨림
         public void Rebuild()
         {
             if (rig == null)
                 return;
 
-            if (rig.Build(gear, setup, lineLength) == false)
+            if (rig.Rebuild(lineLength) == false)
                 Debug.LogWarning("[RigTestDriver] 채비를 만들지 못함 (로드·장비 데이터 확인)");
 
             lastPositions.Clear();
@@ -227,6 +238,123 @@ namespace ClimbGames.ProjectF
             groundedCount = 0;
             liftedCount = 0;
             lastEvent = "-";
+        }
+
+        // 로드 · 릴 · 줄을 새로 만들어 닮 (이미 있으면 false)
+        public bool AddRod()
+        {
+            var rod = FishingEquipmentFactory.Create<FishingRod, RodData>(gear.Rod, rodPivot);
+            if (rod != null)
+                rod.transform.localPosition = Vector3.zero;
+            return Keep(rod, rod != null && rig.Attach(rod));
+        }
+
+        public bool AddReel()
+        {
+            var reel = FishingEquipmentFactory.Create<FishingReel, ReelData>(gear.Reel, rig.transform);
+            return Keep(reel, reel != null && rig.Attach(reel));
+        }
+
+        public bool AddLine(bool asLeader)
+        {
+            var line = FishingEquipmentFactory.Create<FishingLine, LineData>(asLeader ? new FishingLineSpec(1) : gear.Line, rig.transform);
+            return Keep(line, line != null && rig.Attach(line, asLeader));
+        }
+
+        // 줄에 다는 장비 하나를 새로 만들어 닮. 찌는 비어 있는 첫 연결구에 매닮
+        public bool AddItem(RigItemKind kind, float distance)
+        {
+            if (kind == RigItemKind.Connector)
+            {
+                var connector = FishingEquipmentFactory.Create<FishingConnector, ConnectorData>(new FishingConnectorSpec(0), rig.transform);
+                return Keep(connector, connector != null && rig.Attach(connector, distance));
+            }
+            if (kind == RigItemKind.Bobber)
+            {
+                var bobber = FishingEquipmentFactory.Create<FishingBobber, BobberData>(new FishingBobberSpec(0), rig.transform);
+                return Keep(bobber, bobber != null && rig.Attach(bobber, FindEmptyConnector()));
+            }
+
+            var item = FishingEquipmentFactory.Create<FishingItem, RigItemData>(new FishingItemSpec(kind, 0), rig.transform);
+            return Keep(item, item != null && rig.Attach(item, distance));
+        }
+
+        // 장비 하나를 떼어 없앰 (연결구는 매달린 찌도)
+        public bool RemoveEquipment(FishingEquipment equipment)
+        {
+            FishingLineItem child = rig.FindChild(equipment);
+            if (rig.Detach(equipment) == false)
+                return false;
+
+            Destroy(equipment.gameObject);
+            if (child != null)
+                Destroy(child.gameObject);
+            return true;
+        }
+
+        FishingConnector FindEmptyConnector()
+        {
+            for (int i = 0; i < rig.Equipments.Count; i++)
+            {
+                if (rig.Equipments[i] is FishingConnector connector && connector.Attachment.Child == null)
+                    return connector;
+            }
+            return null;
+        }
+
+        static bool Keep(FishingEquipment equipment, bool isAttached)
+        {
+            if (equipment != null && isAttached == false)
+                Destroy(equipment.gameObject);
+            return isAttached;
+        }
+
+        // 장비마다 떼기 버튼, 종류마다 달기 버튼. 던지는 중 · 회수 중에는 잠김
+        void DrawEquipment()
+        {
+            GUILayout.Space(6f);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"달 자리 {equipmentDistance:F2} m", GUILayout.Width(110f));
+            equipmentDistance = GUILayout.HorizontalSlider(equipmentDistance, 0f, 2f);
+            GUILayout.EndHorizontal();
+
+            GUI.enabled = rig.CanChangeEquipment;
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("로드"))
+                AddRod();
+            if (GUILayout.Button("릴"))
+                AddReel();
+            if (GUILayout.Button("원줄"))
+                AddLine(false);
+            if (GUILayout.Button("목줄"))
+                AddLine(true);
+            if (GUILayout.Button("바늘"))
+                AddItem(RigItemKind.Hook, 0f);
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("봉돌"))
+                AddItem(RigItemKind.Sinker, equipmentDistance);
+            if (GUILayout.Button("도래"))
+                AddItem(RigItemKind.Swivel, equipmentDistance);
+            if (GUILayout.Button("찌고무"))
+                AddItem(RigItemKind.Connector, equipmentDistance);
+            if (GUILayout.Button("찌"))
+                AddItem(RigItemKind.Bobber, 0f);
+            GUILayout.EndHorizontal();
+
+            FishingEquipment removed = null;
+            for (int i = 0; i < rig.Equipments.Count; i++)
+            {
+                FishingEquipment equipment = rig.Equipments[i];
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(equipment is FishingLineItem item ? $"{item.GearData.name} ({item.Attachment.Distance:F2} m)" : equipment.GearData.name);
+                if (GUILayout.Button("떼기", GUILayout.Width(60f)))
+                    removed = equipment;
+                GUILayout.EndHorizontal();
+            }
+            if (removed != null)
+                RemoveEquipment(removed);
+            GUI.enabled = true;
         }
 
         // 피칭 대기: 손이 줄을 잡음
@@ -280,9 +408,11 @@ namespace ClimbGames.ProjectF
             // 던지는 기준 위치: 채비(장비 노드, 매달린 찌는 그 무게중심)의 질량 중심 (CastPlanner 와 같은 기준)
             Vector3 sum = Vector3.zero;
             float mass = 0f;
-            var nodes = rig.ItemNodes;
-            for (int i = 0; i < nodes.Count; i++)
+            var nodes = rig.Simulation.Nodes;
+            for (int i = 1; i < nodes.Count; i++)
             {
+                if (nodes[i].IsKinematic)
+                    continue;   // 손
                 sum += nodes[i].Position * nodes[i].Mass;
                 mass += nodes[i].Mass;
                 RigHingedBody hinged = rig.Simulation.GetHingedBody(nodes[i]);
@@ -297,7 +427,7 @@ namespace ClimbGames.ProjectF
 
             castOrigin = sum / mass;
             Vector3 forward = transform.forward;
-            if (rig.Bender != null && rig.Bender.GetRodPose(out Vector3 grip, out Vector3 axis, out _) && axis.TryFlatNormalize(out Vector3 flat))
+            if (rig.Rod.Bender.GetRodPose(out Vector3 grip, out Vector3 axis, out _) && axis.TryFlatNormalize(out Vector3 flat))
                 forward = flat;
 
             castPoint = castOrigin + forward.Flatten().normalized * distance;
@@ -313,6 +443,13 @@ namespace ClimbGames.ProjectF
             hasCast = rig.Cast(castPoint, angle);
             lastEvent = hasCast ? "던짐" : "던지지 못함 (계획 실패)";
             return hasCast;
+        }
+
+        // 릴 · 원줄을 새로 달면 드랙 기본값 (게임에서는 PlayerModel 노브가 정함)
+        void OnEquipmentChanged(FishingEquipment equipment, EquipmentChange change)
+        {
+            if (change == EquipmentChange.Attached && (equipment is FishingReel || equipment is FishingLine))
+                rig.SetDrag(rig.DefaultDragKg * FishingPhysics.KgToNewton);
         }
 
         void OnRigLanded(RigContact contact)
@@ -365,12 +502,12 @@ namespace ClimbGames.ProjectF
         // 릴 모드와 값 (드랙 N, 스풀 마찰 N, 감기 속도 m/s)
         public void SetReel(ReelMode mode, float dragForce, float spoolFriction, float retrieveSpeed)
         {
-            ReelModel reel = rig != null ? rig.Reel : null;
+            ReelModel reel = rig != null ? rig.ReelModel : null;
             if (reel == null)
                 return;
 
             reel.Mode = mode;
-            reel.SetDrag(dragForce);
+            rig.SetDrag(dragForce);
             reel.SetSpoolFriction(spoolFriction);
             reel.SetRetrieveSpeed(retrieveSpeed);
         }
@@ -397,7 +534,7 @@ namespace ClimbGames.ProjectF
                 .Append(" N  팁 질량 ").Append((rod.TipMass * 1000f).ToString("F0")).Append(" g  팁 진동수 ").Append(rod.Frequency.ToString("F2"))
                 .Append(" Hz  로드 끝 틈 ").Append((rig.TipGap * 1000f).ToString("F1")).Append(" mm").AppendLine();
             builder.Append("로드 처음 강성 ").Append(rod.InitialStiffness.ToString("F2")).Append(" N/m  휨 곡선 ").Append(rod.UsesTable ? "힘 표" : "식");
-            RodProfile profile = rig.Bender != null ? rig.Bender.Profile : null;
+            RodProfile profile = rig.Rod.Bender.Profile;
             if (profile != null)
             {
                 builder.Append("  팁 / 손잡이 강성 비 ").Append(profile.StiffnessRatio.ToString("E2"))
@@ -672,17 +809,19 @@ namespace ClimbGames.ProjectF
                 Rebuild();
             GUILayout.EndHorizontal();
 
-            ReelModel reel = rig.Reel;
-            if (reel != null)
+            DrawEquipment();
+
+            ReelModel reel = rig.ReelModel;
+            if (reel != null && rig.Reel != null)
             {
                 GUILayout.Space(6f);
                 GUILayout.Label("릴");
                 reel.Mode = (ReelMode)GUILayout.Toolbar((int)reel.Mode, new[] { "잠금", "드랙", "프리스풀 (풀기)" });
 
-                float maxDrag = gear.MaxDragKg * FishingPhysics.KgToNewton;
+                float maxDrag = rig.MaxDragKg * FishingPhysics.KgToNewton;
                 GUILayout.BeginHorizontal();
-                GUILayout.Label($"드랙 {reel.DragForce / FishingPhysics.KgToNewton:F2} kg", GUILayout.Width(150f));
-                reel.SetDrag(GUILayout.HorizontalSlider(reel.DragForce, 0f, maxDrag));
+                GUILayout.Label($"드랙 {rig.DragForce / FishingPhysics.KgToNewton:F2} kg", GUILayout.Width(150f));
+                rig.SetDrag(GUILayout.HorizontalSlider(rig.DragForce, 0f, maxDrag));
                 GUILayout.EndHorizontal();
 
                 GUILayout.BeginHorizontal();
@@ -692,7 +831,7 @@ namespace ClimbGames.ProjectF
 
                 GUILayout.BeginHorizontal();
                 GUILayout.Label($"감기 {reel.RetrieveSpeed:F2} m/s", GUILayout.Width(150f));
-                reel.SetRetrieveSpeed(GUILayout.HorizontalSlider(reel.RetrieveSpeed, 0f, gear.RetrieveSpeed));
+                reel.SetRetrieveSpeed(GUILayout.HorizontalSlider(reel.RetrieveSpeed, 0f, rig.Reel.Data.RetrieveSpeed));
                 if (GUILayout.Button("멈춤", GUILayout.Width(80f)))
                     reel.SetRetrieveSpeed(0f);
                 GUILayout.EndHorizontal();

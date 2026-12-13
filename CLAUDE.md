@@ -58,8 +58,10 @@ Assets/
         │   ├── Fishing/            # 낚시 시스템 루트
         │   │   ├── Actor/          # 1인칭 캐릭터 fsm
         │   │   ├── Component/      # 채비 물리 연결(FishingRig)과 화면: 로드 휨, 장비 모델 · 모델 모양(찌), 줄 그리기
+        │   │   │   └── Equipment/  # 하나씩 달고 떼는 장비 컴포넌트 (로드, 릴, 줄, 찌, 연결구, 봉돌 · 도래 · 바늘)와 프리팹 생성(FishingEquipmentFactory)
         │   │   ├── Rig/            # 채비 물리 코어 (순수 C#, 어셈블리 ClimbGames.ProjectF.Rig)
-        │   │   │   └── Forces/     # 힘 모듈 (중력, 부력, 저항, 줄 하중, 물고기 추진, 입질 당김)
+        │   │   │   ├── Forces/     # 힘 모듈 (중력, 부력, 저항, 줄 하중, 물고기 추진, 입질 당김)
+        │   │   │   └── Gear/       # 장비 데이터(RigGearData)와 지금 달린 장비 한 벌(RigTackle)
         │   │   ├── Fish/           # 물고기
         │   │   │   ├── Lifecycle/  # 생애 주기 fsm (Idle → Approach → Bite → Fight → Submit/Flee)
         │   │   │   └── Pattern/    # 행동 클립(SO)과 클립 시퀀서(FishPattern), 클립 실행 fsm
@@ -72,5 +74,5 @@ Assets/
         │   └── EditMode/           # 채비 물리 코어 EditMode 테스트
         └── Sources/                
             ├── Animators/          # 1인칭 캐릭터 애니메이션 컨트롤러 리소스
-            └── Prefabs/            # 1인칭 캐릭터, 물고기, 낚시 장비, UI 프리팹 리소스
+            └── Prefabs/            # 1인칭 캐릭터, 물고기, 낚시 장비(Fishing/Equipment: 장비마다 하나), UI 프리팹 리소스
 ```

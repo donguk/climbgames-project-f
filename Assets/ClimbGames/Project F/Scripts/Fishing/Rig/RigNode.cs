@@ -11,7 +11,7 @@ namespace ClimbGames.ProjectF
         public const float MinMass = 1e-6f;     // 질량 하한 (kg)
         public const float LinePointGroundFriction = 0.5f;  // 줄 점의 지면 마찰 계수 (나일론 줄과 흙·풀, 약 0.4 ~ 0.6)
 
-        private readonly string name;           // 진단용 이름
+        private string name;                    // 진단용 이름
         private float mass;                     // 몸체 질량 (kg)
         private bool isKinematic;               // 위치 고정 노드 (힘·제약으로 움직이지 않고 목표 위치를 따라감)
         private RigShape shape;                 // 몸체 모양 (저항·부력·지면 접촉, 축은 늘 위)
@@ -52,7 +52,8 @@ namespace ClimbGames.ProjectF
         internal double3x3 solveInverse;        // 풀이에 쓰는 역질량 = (질량 + addedMass + dt × 저항 계수)⁻¹, 고정 노드는 0
         internal double solveMassRatio = 1.0;   // 실제 질량 / (질량 + addedMass) (1 이면 감쇠 없음)
 
-        public string Name => name;
+        // 이름 (줄 끝 노드는 달린 바늘 이름을 따름: RigTackle)
+        public string Name { get => name; internal set => name = value; }
         // 몸체 질량 (kg)
         public float Mass => mass;
         // 이 노드가 맡은 줄 질량 (kg): 붙은 구간 줄 질량의 절반씩

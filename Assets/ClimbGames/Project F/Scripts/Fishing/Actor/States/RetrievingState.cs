@@ -18,7 +18,7 @@ namespace ClimbGames.ProjectF
 
                 Actor.Character.Animator.OnNormalizedTimeReachedAsObservable(FishingAnimation.PullOut, 0.2f, Actor.Character.BodyLayer).Subscribe(_ =>
                 {
-                    Events.Publish(new FishingEvent.OnPullOut() { rod = Actor.Rod });
+                    Events.Publish(new FishingEvent.OnPullOut());
                 }).AddTo(this);
 
                 Actor.Character.Animator.OnNormalizedTimeReachedAsObservable(FishingAnimation.PullOut, 0.9f, Actor.Character.BodyLayer).Subscribe(_ =>

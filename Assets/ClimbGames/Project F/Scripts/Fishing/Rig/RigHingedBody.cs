@@ -12,12 +12,12 @@ namespace ClimbGames.ProjectF
     public class RigHingedBody
     {
         private readonly string name;
-        private readonly float mass;                // 몸체 질량 (kg)
-        private readonly float centerOfMass;        // 꼬리에서 무게중심까지 (m, 0 ~ 길이)
-        private readonly RigShape shape;            // 막대 모양 (길이 · 몸통 구간 · 지름 · 부피)
-        private readonly RigMaterial material;      // 머리 지면 마찰 · 수면 감쇠
-        private readonly float bendStiffness;       // 연결 굽힘 강성 (N·m/rad): 축을 줄 방향으로 되돌리는 회전 스프링
-        private readonly float bendDamping;         // 연결 굽힘 감쇠 (N·m·s/rad): 회전 속도를 줄임 (고무의 내부 마찰, 고리의 축 마찰). 줄에 반작용을 주지 않으므로 절대 회전 기준
+        private float mass;                         // 몸체 질량 (kg)
+        private float centerOfMass;                 // 꼬리에서 무게중심까지 (m, 0 ~ 길이)
+        private RigShape shape;                     // 막대 모양 (길이 · 몸통 구간 · 지름 · 부피)
+        private RigMaterial material;               // 머리 지면 마찰 · 수면 감쇠
+        private float bendStiffness;                // 연결 굽힘 강성 (N·m/rad): 축을 줄 방향으로 되돌리는 회전 스프링
+        private float bendDamping;                  // 연결 굽힘 감쇠 (N·m·s/rad): 회전 속도를 줄임 (고무의 내부 마찰, 고리의 축 마찰). 줄에 반작용을 주지 않으므로 절대 회전 기준
 
         internal RigNode node;                      // 꼬리가 붙은 연결구 노드 (RigSimulation.AttachHingedBody 가 정함)
         internal double3 position;                  // 무게중심 위치 (m)
@@ -35,6 +35,8 @@ namespace ClimbGames.ProjectF
         internal double3 fluid;                     // 저항 기준 유체 속도 (m/s)
         internal double surfaceStiffness;           // 수면에 걸친 동안 세로 부력 스프링 (N/m), 암시적으로 풂
         internal double surfaceDamping;             // 수면에 걸친 동안 세로 감쇠 (N·s/m), 기준은 물살 세로 속도
+        internal double3x3 nodeInverse;             // 줄을 푸는 동안 보관하는 연결구 자신의 풀이 역질량 (BeginLineSolve ~ EndLineSolve)
+        internal bool isInLineSolve;                // 연결구의 풀이 역질량에 이 몸체가 들어가 있음 (BeginLineSolve ~ EndLineSolve)
         internal double contactPush;                // 이번 서브스텝에 땅이 머리를 민 거리 합 (m)
         internal double contactImpulse;             // 이번 서브스텝에 땅이 법선으로 민 양 (kg·m, ÷ dt² 이 받침 힘)
         internal bool isHeadOnGround;               // 머리가 땅에 닿음 (마지막 서브스텝)
@@ -90,13 +92,28 @@ namespace ClimbGames.ProjectF
         public RigHingedBody(string name, float mass, float centerOfMass, RigShape shape, RigMaterial material, float bendStiffness, float bendDamping = 0f)
         {
             this.name = name;
+            SetValues(mass, centerOfMass, shape, material, bendStiffness, bendDamping);
+            position = direction * this.centerOfMass;
+        }
+
+        // 값을 바꿈 (인자는 생성자와 같음): 꼬리 자리 · 축 · 회전 속도는 그대로, 무게중심만 새 자리로
+        public void Configure(float mass, float centerOfMass, RigShape shape, RigMaterial material, float bendStiffness, float bendDamping = 0f)
+        {
+            double3 tail = TailPoint;
+            double3 tailVelocity = velocity - math.cross(angularVelocity, direction * (double)this.centerOfMass);
+            SetValues(mass, centerOfMass, shape, material, bendStiffness, bendDamping);
+            position = tail + direction * this.centerOfMass;
+            velocity = tailVelocity + math.cross(angularVelocity, direction * (double)this.centerOfMass);
+        }
+
+        void SetValues(float mass, float centerOfMass, RigShape shape, RigMaterial material, float bendStiffness, float bendDamping)
+        {
             this.mass = Mathf.Max(RigNode.MinMass, MathUtility.PositiveOr(mass, RigNode.MinMass));
             this.shape = RigShape.Stick(shape.Length, shape.Diameter, shape.Volume, shape.BodyStart, shape.BodyLength);
             this.centerOfMass = Mathf.Clamp(MathUtility.NonNegative(centerOfMass), 0f, this.shape.Length);
             this.material = material;
             this.bendStiffness = MathUtility.NonNegative(bendStiffness);
             this.bendDamping = MathUtility.NonNegative(bendDamping);
-            position = direction * this.centerOfMass;
         }
 
         // 축 방향을 정하고 움직임을 멈춤: 꼬리는 그 자리 (붙어 있으면 연결구 자리)에 둠. 유한하지 않거나 길이가 0 이면 무시

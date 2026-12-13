@@ -109,7 +109,7 @@ namespace ClimbGames.ProjectF
 
                     // 줄 당김 세기: 대응 여부와 관계없이 매 스텝 남김 (디버그 표시), 땅·얕은 물은 물 밖이라 줄 상태와 무관하게 1
                     bool landed = clip != null && clip.Type == FishPatternState.Landed;
-                    float reference = FishingGearBalance.GetReferenceForce(Actor.Reel.DragForce, Model.Gear.BreakForce);
+                    float reference = FishingGearBalance.GetReferenceForce(Actor.Rig.DragForce, Actor.Rig.BreakForce);
                     float taut = landed ? 1f : FishingGearBalance.EvaluateTaut(hookedFish != null ? hookedFish.LineTension : 0f, reference);
                     fish.SetTaut(taut);
 
@@ -128,7 +128,7 @@ namespace ClimbGames.ProjectF
                 }
 
                 // 줄 끊김
-                if (tension.OverTime > Model.Gear.BreakTime)
+                if (tension.OverTime > Actor.Rig.BreakTime)
                 {
                     fsm.ChangeState(FishLifeState.Escaped);
                     return;

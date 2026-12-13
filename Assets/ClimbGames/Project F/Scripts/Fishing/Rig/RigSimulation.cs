@@ -160,6 +160,16 @@ namespace ClimbGames.ProjectF
             return true;
         }
 
+        // 경첩 몸체만 뗌 (노드는 남음). 이 시뮬레이션에 붙어 있지 않으면 false
+        public bool DetachHingedBody(RigHingedBody body)
+        {
+            if (body == null || hingedBodies.Remove(body) == false)
+                return false;
+
+            body.node = null;
+            return true;
+        }
+
         // 노드에 붙은 경첩 몸체 (없으면 null)
         public RigHingedBody GetHingedBody(RigNode node)
         {
@@ -522,7 +532,9 @@ namespace ClimbGames.ProjectF
                     segments[i].lambda = 0.0;
                 for (int iteration = 0; iteration < iterations; iteration++)
                 {
+                    BeginLineSolve();
                     solver.Solve(segments, subDeltaTime);
+                    EndLineSolve();
                     SolveContacts();
                     SolveHingedBodies();
                 }
@@ -794,6 +806,19 @@ namespace ClimbGames.ProjectF
                 node.position -= slide * (reduce / length);
                 node.contactFriction += reduce;
             }
+        }
+
+        // 줄 풀이 앞뒤: 연결구가 매달린 경첩 몸체 무게까지 가진 것으로 줄을 풀고, 연결구가 움직인 만큼 몸체를 따라 옮김
+        void BeginLineSolve()
+        {
+            for (int i = 0; i < hingedBodies.Count; i++)
+                RigHingedSolver.BeginLineSolve(hingedBodies[i]);
+        }
+
+        void EndLineSolve()
+        {
+            for (int i = 0; i < hingedBodies.Count; i++)
+                RigHingedSolver.EndLineSolve(hingedBodies[i]);
         }
 
         // 경첩 몸체: 꼬리 ↔ 연결구 이음, 머리 ↔ 땅 접촉 (줄 · 노드 접촉 풀이 뒤, 반복마다)

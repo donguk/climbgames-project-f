@@ -1,0 +1,182 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1178855694488784104
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1548655710675122454}
+  m_Layer: 0
+  m_Name: LineGuide
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1548655710675122454
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1178855694488784104}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: -0.404, z: 1.817}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1887051332696485292}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &5726347635668147383
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1887051332696485292}
+  - component: {fileID: 7578560958957522172}
+  m_Layer: 0
+  m_Name: FishingRod
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1887051332696485292
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5726347635668147383}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1548655710675122454}
+  - {fileID: 4894017776578117669}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &7578560958957522172
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5726347635668147383}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b967169defd140e4baa0bb472a4facae, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.Project_HC.FishingRod
+  data:
+    name: "\uBBF8\uB514\uC5C4 2.1m"
+    action: 1
+    powerKg: 5
+    lureG: 20
+  model: {fileID: 5233424180201036447}
+  poleTip: {fileID: 5239044120113547197}
+  bender: {fileID: 8389566399625607574}
+--- !u!1001 &785909217874243631
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1887051332696485292}
+    m_Modifications:
+    - target: {fileID: 4776287124327230128, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+      propertyPath: m_Name
+      value: Rod_Model_Sample
+      objectReference: {fileID: 0}
+    - target: {fileID: 4781924071907456914, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.00000023596864
+      objectReference: {fileID: 0}
+    - target: {fileID: 4781924071907456914, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.00027024746
+      objectReference: {fileID: 0}
+    - target: {fileID: 4781924071907456914, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5261074602259099658, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5261074602259099658, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5261074602259099658, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5261074602259099658, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5261074602259099658, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5261074602259099658, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5261074602259099658, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5261074602259099658, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5261074602259099658, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5261074602259099658, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+--- !u!4 &4894017776578117669 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5261074602259099658, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+  m_PrefabInstance: {fileID: 785909217874243631}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &5233424180201036447 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4776287124327230128, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+  m_PrefabInstance: {fileID: 785909217874243631}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &5239044120113547197 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4781924071907456914, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+  m_PrefabInstance: {fileID: 785909217874243631}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8389566399625607574 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 9116876045346523577, guid: 7cdb990ff8fcd8c47a72d52e88dc212f, type: 3}
+  m_PrefabInstance: {fileID: 785909217874243631}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5233424180201036447}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5ee1cae7e8dc766448d9c16436d6eea4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.FishingRodBender

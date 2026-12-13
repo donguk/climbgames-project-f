@@ -2,92 +2,51 @@ using UnityEngine;
 
 namespace ClimbGames.ProjectF
 {
-    // 장비 모델(찌·연결구·봉돌·도래·바늘)을 채비 물리에 맞춰 놓음. FishingRig 가 LateUpdate 에 부름.
-    // - 줄 위 장비 (Apply): 위치는 보간한 노드 위치 (모델의 nodePoint 가 노드에 오게),
-    //   회전은 모델의 lineAxis 가 줄 방향(위쪽 줄 방향과 아래쪽 줄 반대 방향의 평균)을 따라감. 회전 속도에 상한을 둠 (줄 방향이 갑자기 바뀌어도 모델이 튀지 않게)
-    // - 경첩 몸체 장비 (ApplyDirection, 찌): nodePoint(꼬리)가 연결구 노드에, lineAxis 가 물리가 푼 축(꼬리 → 머리)에 맞음. 물리 축이 이미 매끄러워 상한을 두지 않음
-    // - 같은 오브젝트에 모델 모양(RigModelShape)이 있고 값이 맞으면 nodePoint · lineAxis 대신 그 꼬리 · 꼬리 → 머리 축을 씀 (물리 모양과 같은 축)
+    // 채비 물리의 노드를 따라가는 장비: 모델을 보간한 노드 위치 · 줄 방향에 맞춤. FishingRig 가 LateUpdate 에 부름
+    // - 모델 원점이 줄에 묶이는 점, 위쪽(+Y)이 로드 쪽 줄. 원점이 다른 모델은 프리팹 안의 자식으로 넣고 자식 위치를 옮김
+    // - 회전은 위쪽 줄 방향과 아래쪽 줄 반대 방향의 평균을 따라감. 회전 속도에 상한을 둠 (줄 방향이 갑자기 바뀌어도 모델이 튀지 않게)
     // Rigidbody·조인트를 쓰지 않음
-    public class RigNodeView : MonoBehaviour
+    public abstract class RigNodeView : FishingEquipment
     {
-        [Tooltip("모델 로컬에서 노드가 오는 점 (찌는 꼬리 끝)")]
-        [SerializeField] private Vector3 nodePoint = Vector3.zero;
-        [Tooltip("모델 로컬에서 위쪽 줄(로드 쪽)을 향하는 축. 찌는 꼬리 → 머리 축")]
-        [SerializeField] private Vector3 lineAxis = Vector3.up;
-        [Tooltip("회전 속도 상한 (deg/s, 줄 위 장비만)")]
-        [SerializeField, Range(30f, 3600f)] private float maxTurnSpeed = 720f;
+        private const float MaxTurnSpeed = 3600f;   // 회전 속도 상한 (deg/s): 손에 매달린 짧은 줄 끝 바늘이 크게 흔들릴 때 1400 까지 돎
 
         private bool hasPose;
-        private RigModelShape modelShape;   // 같은 오브젝트의 모델 모양 (없으면 null)
 
-        // 다음 Apply 에서 회전 속도 상한 없이 바로 맞춤 (처음 놓을 때, 순간 이동)
-        public void Snap()
+        // 다음 Follow 에서 회전 속도 상한 없이 바로 맞춤 (처음 놓을 때, 순간 이동)
+        internal void Snap()
         {
             hasPose = false;
         }
 
-        // 줄 위 장비: position 노드 위치, toUpper 위쪽 노드 방향, toLower 아래쪽 노드 방향 (없으면 zero)
-        public void Apply(Vector3 position, Vector3 toUpper, Vector3 toLower, float deltaTime)
+        // position 노드 위치, toUpper 위쪽 노드 방향, toLower 아래쪽 노드 방향 (없으면 zero), bodyAxis 노드에 붙은 경첩 몸체의 축 (꼬리 → 머리, 없으면 zero)
+        internal virtual void Follow(Vector3 position, Vector3 toUpper, Vector3 toLower, Vector3 bodyAxis, float deltaTime)
         {
-            if (position.IsFinite() == false)
-                return;
-
             Vector3 upper = SafeNormalize(toUpper);
-            Vector3 target = SafeNormalize(upper - SafeNormalize(toLower));
-            if (target.sqrMagnitude < 1e-8f)
-                target = upper;
+            Vector3 direction = SafeNormalize(upper - SafeNormalize(toLower));
+            if (direction == Vector3.zero)
+                direction = upper;
 
-            Quaternion rotation = transform.rotation;
-            if (target.sqrMagnitude > 1e-8f)
-            {
-                // 지금 축에서 목표 방향으로 가는 가장 짧은 회전 (축 둘레로는 돌리지 않음)
-                Quaternion goal = Quaternion.FromToRotation(rotation * GetAxis(), target) * rotation;
-                float step = hasPose && deltaTime > 0f ? maxTurnSpeed * deltaTime : 360f;
-                rotation = Quaternion.RotateTowards(rotation, goal, step);
-            }
-
-            Place(position, rotation);
+            float maxAngle = hasPose && deltaTime > 0f ? MaxTurnSpeed * deltaTime : 360f;
+            Place(position, direction, Vector3.zero, Vector3.up, maxAngle);
         }
 
-        // 경첩 몸체 장비: position 연결구 노드 위치, direction 물리 축 (꼬리 → 머리, zero 면 회전 그대로)
-        public void ApplyDirection(Vector3 position, Vector3 direction)
+        // 모델 로컬의 점 nodePoint 가 position 에, 축 axis 가 direction 을 향하게 놓음 (direction 이 zero 면 회전은 그대로)
+        // maxAngle 이번에 돌 수 있는 각 (deg)
+        protected void Place(Vector3 position, Vector3 direction, Vector3 nodePoint, Vector3 axis, float maxAngle)
         {
             if (position.IsFinite() == false)
                 return;
 
             Quaternion rotation = transform.rotation;
             Vector3 target = SafeNormalize(direction);
-            if (target.sqrMagnitude > 1e-8f)
-                rotation = Quaternion.FromToRotation(rotation * GetAxis(), target) * rotation;
+            if (target != Vector3.zero)
+            {
+                // 지금 축에서 목표 방향으로 가는 가장 짧은 회전 (축 둘레로는 돌리지 않음)
+                Quaternion goal = Quaternion.FromToRotation(rotation * axis, target) * rotation;
+                rotation = Quaternion.RotateTowards(rotation, goal, maxAngle);
+            }
 
-            Place(position, rotation);
-        }
-
-        void Awake()
-        {
-            TryGetComponent(out modelShape);
-        }
-
-        // 모델 모양이 있고 값이 맞을 때만 그 꼬리 · 축을 씀 (물리 FishingRig.AttachHinged 와 같은 판정)
-        bool UsesModelShape()
-        {
-            return modelShape != null && modelShape.IsValid;
-        }
-
-        Vector3 GetAxis()
-        {
-            Vector3 axis = UsesModelShape() ? modelShape.Axis : lineAxis;
-            return axis.sqrMagnitude > 1e-8f ? axis.normalized : Vector3.up;
-        }
-
-        Vector3 GetNodePoint()
-        {
-            return UsesModelShape() ? modelShape.Tail : nodePoint;
-        }
-
-        void Place(Vector3 position, Quaternion rotation)
-        {
-            transform.SetPositionAndRotation(position - rotation * Vector3.Scale(GetNodePoint(), transform.lossyScale), rotation);
+            transform.SetPositionAndRotation(position - rotation * Vector3.Scale(nodePoint, transform.lossyScale), rotation);
             hasPose = true;
         }
 

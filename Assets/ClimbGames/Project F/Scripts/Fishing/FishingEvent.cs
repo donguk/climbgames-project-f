@@ -85,7 +85,6 @@ namespace ClimbGames.ProjectF
         public struct OnPullOut : IFishingEvent
         {
             public HookedFish hookedFish;
-            public FishingRod rod;
         }
 
         public struct OnPullOutEnd : IFishingEvent

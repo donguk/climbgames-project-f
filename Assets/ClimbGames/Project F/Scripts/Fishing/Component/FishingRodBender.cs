@@ -63,7 +63,7 @@ namespace ClimbGames.ProjectF
         public Vector2 CurrentBend => bend;
         public float CurrentBendAngle => bend.magnitude;
         public Transform PoleTip => poleTip;
-        /// <summary>휨 표 (SetRodSpec 으로 만듦, 없으면 null)</summary>
+        /// <summary>휨 표 (SetRod 로 만듦, 없으면 null)</summary>
         public RodProfile Profile => profile;
 
         void Awake()
@@ -241,14 +241,6 @@ namespace ClimbGames.ProjectF
             return maxBendAngle * (lo + t) / (TableSize - 1);
         }
 
-        /// <summary>로드 파워: referenceForce(N) 하중일 때 referenceBendAngle(deg) 만큼 휨 (장비 데이터로 덮어씀)</summary>
-        public void SetPower(float referenceForce, float referenceBendAngle)
-        {
-            referenceTension = MathUtility.PositiveOr(referenceForce, referenceTension);
-            if (float.IsFinite(referenceBendAngle))
-                this.referenceBendAngle = Mathf.Clamp(referenceBendAngle, 0.5f, maxBendAngle * 0.95f);
-        }
-
         public void ResetBend()
         {
             bend = Vector2.zero;
@@ -266,21 +258,7 @@ namespace ClimbGames.ProjectF
 
             // 휨 표가 있으면 힘 곡선과 거리 표를 모두 거기서 가져옴 (FollowTip 이 같은 표로 본을 휘므로 메시 팁과 맞음)
             if (profile != null)
-            {
-                return new RodSettings()
-                {
-                    referenceForce = profile.PowerForce,
-                    referenceDeflection = profile.PowerDeflection,
-                    maxDeflection = profile.MaxDeflection,
-                    frequency = tipFrequency,
-                    dampingRatio = dampingRatio,
-                    airDrag = airDrag,
-                    maxTipMass = maxTipMass,
-                    forceByDeflection = profile.ForceByDeflection,
-                    reachByAngle = profile.ReachByAngle,
-                    reachAngleRange = profile.MaxAngle,
-                };
-            }
+                return profile.CreateSettings(tipFrequency, dampingRatio, airDrag, maxTipMass);
 
             // 표(tipTable)는 루트 로컬 단위라 처짐 거리에도 루트 스케일을 곱함 (거리 표 GetRadiusByPolarWorld 와 같은 단위)
             float scale = Mathf.Abs(root.lossyScale.y);
@@ -300,12 +278,13 @@ namespace ClimbGames.ProjectF
         }
 
         /// <summary>
-        /// 로드 스펙으로 휨 표를 만듦 (로드를 마디마다 강성이 다른 막대로 본 정역학, RodProfile).
-        /// lightForce(N, 적정 채비 무게)에서 팁이 로드 길이 × RodLightDeflectionRatio, powerForce(N, 파워)에서 로드 길이 × RodPowerDeflectionRatio 만큼 처짐.
-        /// 만들지 못하면 false (bendCurve 로 나눈 옛 표와 SetPower 값을 그대로 씀). 루트 스케일이 바뀌면 다시 불러야 함.
+        /// 로드 값을 받아 휨 표를 만듦 (로드를 마디마다 강성이 다른 막대로 본 정역학, RodData.CreateProfile).
+        /// 만들지 못하면 false (bendCurve 로 나눈 옛 표와 로드 파워 하중을 씀). 루트 스케일이 바뀌면 다시 불러야 함.
         /// </summary>
-        public bool SetRodSpec(float lightForce, float powerForce)
+        public bool SetRod(RodData data)
         {
+            referenceTension = data.PowerForce;
+            referenceBendAngle = Mathf.Min(FishingPhysics.RodPowerBendAngle, maxBendAngle * 0.95f);
             profile = null;
             if (!EnsureCached())
                 return false;
@@ -321,8 +300,7 @@ namespace ClimbGames.ProjectF
             if (profileAngles == null || profileAngles.Length != bones.Length)
                 profileAngles = new float[bones.Length];
 
-            float length = profileOffsets[profileOffsets.Length - 1];
-            profile = RodProfile.Create(profileOffsets, lightForce, length * FishingPhysics.RodLightDeflectionRatio, powerForce, length * FishingPhysics.RodPowerDeflectionRatio);
+            profile = data.CreateProfile(profileOffsets);
             profileScale = scale;
             return profile != null;
         }

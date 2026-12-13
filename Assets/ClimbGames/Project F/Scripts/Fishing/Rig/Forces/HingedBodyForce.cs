@@ -5,7 +5,7 @@ namespace ClimbGames.ProjectF
 {
     // 경첩 몸체(RigHingedBody, 꼬리찌)에 서브스텝마다 힘 · 토크를 쌓음. 적분 · 이음 · 땅 접촉은 RigHingedSolver 가 풂
     // - 중력(무게중심), 부력(몸통 구간에서 잠긴 부분의 중심), 공기 · 물 저항(무게중심 속도, 지름의 구)
-    // - 연결 굽힘 강성: 축을 연결구의 줄 방향(장력 가중)으로 되돌리는 토크. 반작용 짝힘은 줄에 주지 않음 (줄은 굽힘을 받지 못하는 점 모델)
+    // - 연결 굽힘 강성: 축을 연결구의 줄 방향(장력 가중)으로 되돌리는 토크 (강성 × sin 각도). 반작용 짝힘은 줄에 주지 않음 (줄은 굽힘을 받지 못하는 점 모델)
     // - 수면에 걸친 동안 부력 스프링 · 수면 감쇠 (세로, 암시적으로 풀도록 계수로)
     // 연결구 노드의 질량 · 모양에는 찌 값을 넣지 않음 (중력 · 부력 · 저항 모듈은 연결구 자신만 다룸). 찌 무게는 이음 제약으로 연결구에 전해짐
     public class HingedBodyForce : IRigForce
@@ -57,7 +57,7 @@ namespace ClimbGames.ProjectF
             body.force += g * mass + lift;
             body.torque += math.cross(axis * (body.buoyancyCenter - body.CenterOfMass), lift);
 
-            // 연결 굽힘 강성: 축을 줄 방향으로 (강성 × 각도). 강성은 RigHingedSolver 가 암시적으로 다시 풂
+            // 연결 굽힘 강성: 축을 줄 방향으로 (강성 × sin 각도). 강성은 RigHingedSolver 가 암시적으로 다시 풂
             if (body.BendStiffness > 0f)
                 body.torque += GetBendTorque(axis, GetLineDirection(simulation, anchor), body.BendStiffness);
 
@@ -116,19 +116,15 @@ namespace ClimbGames.ProjectF
             return extent;
         }
 
-        // 연결 굽힘 강성 토크: 축을 줄 방향으로 되돌림, 크기 = 강성 × 각도 (줄 방향이 zero 면 없음)
+        // 연결 굽힘 강성 토크: 축을 줄 방향으로 되돌림, 크기 = 강성 × sin(각도) (줄 방향이 zero 면 없음)
+        // 강성 × 각도로 하면 찌가 줄과 반대로 매달린 자세(약 180°)에서 가장 크고 방향은 조금만 움직여도 바뀌어,
+        // 반작용이 없는 이 토크가 찌에 에너지를 계속 넣었음 (봉돌이 땅에 닿은 대기 자세에서 연결구가 1Hz · 14mm 로 멈추지 않음)
         static double3 GetBendTorque(double3 axis, double3 line, double stiffness)
         {
             if ((stiffness > 0.0) == false || double.IsInfinity(stiffness) || math.lengthsq(line) < 0.5)
                 return double3.zero;
 
-            double3 turn = math.cross(axis, line);
-            double size = math.length(turn);
-            if ((size > 1e-9) == false)
-                return double3.zero;    // 이미 줄 방향이거나 정반대 (방향을 정할 수 없음)
-
-            double angle = math.acos(math.clamp(math.dot(axis, line), -1.0, 1.0));
-            return turn / size * (stiffness * angle);
+            return math.cross(axis, line) * stiffness;
         }
 
         // 연결구의 줄 방향 (위 장력 × 위 이웃 쪽 방향 − 아래 장력 × 아래 이웃 쪽 방향, 단위 벡터). 정할 수 없으면 zero

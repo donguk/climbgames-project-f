@@ -74,13 +74,14 @@ namespace ClimbGames.ProjectF
                 btn_drag_up.OnClickAsObservable().Subscribe(_ => localPlayer.Model.AdjustDrag(1)).AddTo(this);
             if (btn_drag_down != null)
                 btn_drag_down.OnClickAsObservable().Subscribe(_ => localPlayer.Model.AdjustDrag(-1)).AddTo(this);
-            localPlayer.Model.DragKg.Subscribe(_ => OnChangeDrag(_)).AddTo(this);
+            localPlayer.Model.DragKg.Subscribe(_ => OnChangeDrag()).AddTo(this);
+            localPlayer.Model.DragWarningKg.Subscribe(_ => OnChangeDrag()).AddTo(this);
         }
 
-        void OnChangeDrag(float dragKg)
+        void OnChangeDrag()
         {
             if (txt_drag != null)
-                txt_drag.text = $"Drag {dragKg:0.00}kg";
+                txt_drag.text = $"Drag {localPlayer.Model.DragKg.CurrentValue:0.00}kg";
             if (obj_drag_warning != null)
                 obj_drag_warning.SetActive(localPlayer.Model.IsDragOverLine);
         }

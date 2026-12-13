@@ -6,6 +6,8 @@ namespace ClimbGames.ProjectF
     // 경첩 몸체(RigHingedBody)를 줄과 같은 XPBD 반복 안에서 강체로 풂 (RigSimulation.Step 이 부름)
     // - 예측 (Integrate): HingedBodyForce 가 쌓은 힘 · 토크로 속도 · 각속도를 구하고 위치 · 축을 옮김
     //   저항 · 수면 스프링 · 수면 감쇠 · 굽힘 감쇠 · 굽힘 강성은 암시적 (질량 · 관성 분모에 더함)
+    // - 줄 풀이 앞뒤 (BeginLineSolve, EndLineSolve): 줄을 푸는 동안 연결구의 풀이 역질량을 "연결구 + 몸체" 값으로 바꿔 둠
+    //   줄이 연결구 무게(0.1g)만 보고 풀면, 뒤이은 이음 풀이가 80배 무거운 찌(8g) 쪽으로 연결구를 되돌려 줄이 어긋나고, 그 어긋남이 속도가 되어 줄 점이 떨렸음
     // - 반복마다 (Solve): 꼬리 ↔ 연결구 점 이음, 머리 ↔ 땅 접촉 · 마찰을 InnerIterations 번 번갈아 풂
     //   몸체 한 점을 n 방향으로 옮길 때의 일반화 역질량 1/m + |a × n|² / I (a: 무게중심 → 그 점)
     //   연결구는 노드의 풀이 역질량(저항 · 빠른 노드 감쇠 포함, 고정 노드는 0)으로 움직임
@@ -110,6 +112,45 @@ namespace ClimbGames.ProjectF
             body.angularVelocity = omega;
             body.position = body.stepPosition + velocity * deltaTime + swing;
             body.direction = nextAxis;
+        }
+
+        // 줄 풀이 앞: 꼬리와 연결구를 맞추고, 연결구의 풀이 역질량을 몸체까지 합친 값으로 바꿈 (고정 연결구는 그대로)
+        // 합친 값을 구할 수 없으면 바꾸지 않음 (줄이 연결구만 보고 풂)
+        public static void BeginLineSolve(RigHingedBody body)
+        {
+            RigNode node = body.node;
+            body.isInLineSolve = false;
+            if (node.IsKinematic)
+                return;
+
+            double3x3 tailInverse = GetTailInverse(body);
+            double3x3 combined = math.inverse(math.inverse(node.solveInverse) + math.inverse(tailInverse));
+            double3 impulse = math.mul(math.inverse(node.solveInverse + tailInverse), node.position - body.TailPoint);
+            if (RigMath.IsFinite(combined) == false || RigMath.IsFinite(impulse) == false)
+                return;
+
+            node.position -= math.mul(node.solveInverse, impulse);
+            ApplyImpulse(body, -body.direction * body.CenterOfMass, impulse);
+
+            body.nodeInverse = node.solveInverse;
+            node.solveInverse = combined;
+            body.isInLineSolve = true;
+        }
+
+        // 줄 풀이 뒤: 연결구의 풀이 역질량을 되돌리고, 줄이 연결구를 옮긴 만큼 꼬리를 따라 옮김
+        // (줄은 합친 무게로 풀었으므로 연결구는 그 자리에 두고 몸체만 움직임)
+        public static void EndLineSolve(RigHingedBody body)
+        {
+            if (body.isInLineSolve == false)
+                return;
+
+            RigNode node = body.node;
+            node.solveInverse = body.nodeInverse;
+            body.isInLineSolve = false;
+
+            double3 impulse = math.mul(math.inverse(GetTailInverse(body)), node.position - body.TailPoint);
+            if (RigMath.IsFinite(impulse))
+                ApplyImpulse(body, -body.direction * body.CenterOfMass, impulse);
         }
 
         // 반복마다 (줄 · 노드 접촉 뒤): 이음과 머리 접촉을 번갈아 풂
@@ -264,12 +305,14 @@ namespace ClimbGames.ProjectF
             if (body.isHeadHeld == false)
                 return;
 
-            double3 tangent = slide / length;
-            double tangentWeight = GetWeight(body, arm, tangent);
-            if ((tangentWeight > MinWeight) == false || double.IsInfinity(tangentWeight))
+            // 미끄러진 만큼만 정확히 되돌리고 머리 높이는 그대로 둠 (3×3): 접선 방향 충격 하나로 되돌리면 찌가 돌며 머리가 땅에 조금 묻히고,
+            // 다음 서브스텝의 LiftHead 가 꼬리 둘레로 돌려 올리며 머리를 내리막으로 밀어, 멈춘 찌가 기어갔음 (경사 25° 에서 30초에 3 ~ 5mm)
+            double3 hold = math.mul(math.inverse(GetPointInverse(body, arm)), -slide);
+            if (RigMath.IsFinite(hold) == false)
                 return;
 
-            ApplyImpulse(body, arm, -tangent * (length / tangentWeight));
+            ApplyImpulse(body, arm, hold);
+            body.contactImpulse = math.max(0.0, body.contactImpulse + math.dot(hold, normal));
         }
 
         // 서브스텝을 시작할 때 이미 땅 아래인 머리(땅 높이가 바뀜, 땅 아래로 옮김, 머리 자리를 새로 조회함)를 꼬리를 중심으로 돌려 올림
@@ -310,6 +353,16 @@ namespace ClimbGames.ProjectF
             double3 lever = math.cross(arm, direction);
             lever -= body.direction * math.dot(lever, body.direction);     // 축을 도는 회전은 없음
             return 1.0 / body.Mass + math.lengthsq(lever) / body.Inertia;
+        }
+
+        // 꼬리를 아무 방향으로나 옮길 때의 일반화 역질량 (3×3)
+        static double3x3 GetTailInverse(RigHingedBody body) => GetPointInverse(body, -body.direction * body.CenterOfMass);
+
+        // 축 위의 점(무게중심에서 arm)을 아무 방향으로나 옮길 때의 일반화 역질량 (3×3): 1/m·E + (|a|²·E − a·aᵀ) / I (축 방향 팔이라 축을 도는 회전은 없음)
+        static double3x3 GetPointInverse(RigHingedBody body, double3 arm)
+        {
+            double3x3 outer = new double3x3(arm * arm.x, arm * arm.y, arm * arm.z);
+            return double3x3.identity * (1.0 / body.Mass) + (double3x3.identity * math.lengthsq(arm) - outer) / body.Inertia;
         }
 
         // 무게중심에서 arm 만큼 떨어진 점에 위치 충격(impulse, kg·m)을 줌: 무게중심이 옮겨지고 축이 돎

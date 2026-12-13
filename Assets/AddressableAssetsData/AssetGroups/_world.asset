@@ -30,13 +30,53 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 39bea8ce8f46bdb4a887df80b1265ade
+    m_Address: FishingRod
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 3b070ef67414ee347a779df6f549dcdd
     m_Address: HookedFish
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 3ceae376ce66a38438eaaa8eddf837ed
+    m_Address: FishingConnector
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 51cfb8ee4041c204ea445a54995259f5
     m_Address: FishingActor
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 547e18120080be646b8b25d152c51d35
+    m_Address: FishingHook
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 600beeae328e079418d3b03ccc9eb412
+    m_Address: FishingBobber
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 601e6cc1812affe48b9b62c93621f77d
+    m_Address: FishingSinker
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 938d461e1611b2a488a214f517e23371
+    m_Address: FishingLine
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 98eac250772042242bf85edceac42119
+    m_Address: FishingSwivel
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d98c3c35cf01c4f488398954e5f16c20
+    m_Address: FishingReel
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0

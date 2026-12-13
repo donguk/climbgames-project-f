@@ -30,7 +30,7 @@ namespace ClimbGames.ProjectF
                 FishingRig rig = Actor.Rig;
                 rig.DetachFish();
                 rig.ClearEndPull();
-                rig.SetRetrieveSpeed(0f);
+                rig.SetReeling(0f);
                 if (type != CastingType.Pitching || rig.HoldByHand(Actor.Character.LeftHandle) == false)
                     rig.ReleaseHand();
 

@@ -22,7 +22,6 @@ namespace ClimbGames.ProjectF
             private NormalizedTimer timer = new NormalizedTimer();
 
             protected FishingInput Input => context.Model.Input;
-            protected FishingGear Gear => context.Model.Gear;
             protected LineTensionModel Tension => context.Model.Tension;
             protected FishingActor Actor => context.Actor;
             protected FishingSpot Spot => context.Spot;

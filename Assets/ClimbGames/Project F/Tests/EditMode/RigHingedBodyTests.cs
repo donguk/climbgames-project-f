@@ -119,7 +119,7 @@ namespace ClimbGames.ProjectF.Tests
             Assert.Less(maxAngle, 10.5f, "진폭이 커지지 않음 (도)");
         }
 
-        // 2. 굽힘 강성 정지 각: 팽팽한 줄이 수평일 때 k·θ = m·g·r·cosθ 인 각도 둘레에서 흔들림 (평균이 2% 안)
+        // 2. 굽힘 강성 정지 각: 팽팽한 줄이 수평일 때 k·sinθ = m·g·r·cosθ 인 각도 둘레에서 흔들림 (평균이 2% 안)
         [Test]
         public void Bend_HoldsAtStaticAngle()
         {
@@ -132,19 +132,8 @@ namespace ClimbGames.ProjectF.Tests
             simulation.AddSpan(upper, connector, 0.499f, LineStiffness, 1f);
             simulation.AddSpan(connector, lower, 0.499f, LineStiffness, 1f);
 
-            // 정지 각: k·θ − m·g·r·cosθ = 0 (이분법)
-            double torque = FloatMass * Gravity * FloatCenter;
-            double low = 0.0;
-            double high = Math.PI * 0.5;
-            for (int i = 0; i < 60; i++)
-            {
-                double middle = (low + high) * 0.5;
-                if (BendStiffness * middle - torque * Math.Cos(middle) > 0.0)
-                    high = middle;
-                else
-                    low = middle;
-            }
-            float expected = (float)low;
+            // 정지 각: k·sinθ = m·g·r·cosθ
+            float expected = Mathf.Atan(FloatMass * Gravity * FloatCenter / BendStiffness);
 
             // 위 이웃(−x) 쪽으로 누운 축이 정지 각보다 0.05 rad 더 처진 데서 놓음
             // 줄 장력(굽힘 방향의 가중치)은 한 스텝 뒤에 잡히므로 한 스텝 돌린 뒤 놓음
@@ -312,8 +301,21 @@ namespace ClimbGames.ProjectF.Tests
             Run(simulation, 5f);
 
             AssertFinite(simulation);
-            Assert.Less((connector.Position - Vector3.down).magnitude, 0.5f, "연결구가 제자리 근처에 있어야 함");
             Assert.Less(body.AngularVelocity.magnitude, 50f, "5초 뒤 각속도가 줄어 있어야 함");
+
+            // 흔들림이 잦아들었는지는 30 ~ 35초의 최대로 봄: 3000 rad/s 는 채비가 2m 쯤 튄 뒤 크게 흔들려,
+            // 5초 순간의 자리는 회전을 0.02% 만 바꿔도 0.01 ~ 1m 로 달라짐
+            Run(simulation, 25f);
+            float farthest = 0f;
+            int steps = Mathf.RoundToInt(5f / StepTime);
+            for (int i = 0; i < steps; i++)
+            {
+                simulation.Step(StepTime);
+                farthest = Mathf.Max(farthest, (connector.Position - Vector3.down).magnitude);
+            }
+
+            AssertFinite(simulation);
+            Assert.Less(farthest, 0.5f, "연결구가 제자리 근처에서 흔들림 (m, 30 ~ 35초 최대)");
         }
 
         // 8. 굽힘 감쇠(−c·ω): 연결구 고정, 굽힘 강성 · 저항 없음, 10° 에서 놓음
@@ -499,7 +501,7 @@ namespace ClimbGames.ProjectF.Tests
         }
 
         // 13. 머리가 땅에 닿으면 땅이 받침: 고정 팁 아래 0.2m 줄에 연결구, 찌(23.8cm)를 45° 로 놓으면 머리를 땅에 대고 기울어 멈춤
-        //     연결구 둘레 토크: 땅 반력 N·L·sinφ = 무게 W·r·sinφ − 굽힘 강성 k·(축과 줄 사이 각) (φ: 축이 아래에서 기운 각)
+        //     연결구 둘레 토크: 땅 반력 N·L·sinφ = 무게 W·r·sinφ − 굽힘 강성 k·sin(축과 줄 사이 각) (φ: 축이 아래에서 기운 각)
         //     줄은 나머지(연결구 + 찌 무게 − N)를 듦. 전에는 땅이 받치지 않아 줄이 찌 무게를 다 들었고,
         //     받치기만 하고 머리 마찰이 없으면 연결구가 진자처럼 흔들려(굽힘 강성이 키움) 머리가 땅에서 떨어졌음
         [Test]
@@ -524,7 +526,7 @@ namespace ClimbGames.ProjectF.Tests
             float tilt = Vector3.Angle(axis, Vector3.down) * Mathf.Deg2Rad;
             float bend = Vector3.Angle(axis, tip.Position - connector.Position) * Mathf.Deg2Rad;
             float weight = Gravity * FloatMass;
-            float expectedSupport = (weight * center * Mathf.Sin(tilt) - BendStiffness * bend) / (length * Mathf.Sin(tilt));
+            float expectedSupport = (weight * center * Mathf.Sin(tilt) - BendStiffness * Mathf.Sin(bend)) / (length * Mathf.Sin(tilt));
             float head = connector.Position.y + length * axis.y;
             Assert.Less(connector.Velocity.magnitude, 0.01f, "연결구 속력 (m/s, 멈춤)");
             Assert.Greater(Vector3.Angle(axis, Vector3.down), 20f, "찌 기울기 (°, 머리를 땅에 댐)");
@@ -821,6 +823,102 @@ namespace ClimbGames.ProjectF.Tests
             Assert.IsTrue(body.IsHeadOnGround, "머리가 턱에 닿음");
             Assert.Greater(body.Head.x, 0.1f, "머리가 턱 위 (m)");
             Assert.AreEqual(ledge + diameter * 0.5f, body.Head.y, 0.002f, "머리 높이 (m, 턱 + 반지름)");
+        }
+
+        // 로드에 묶인 팁 아래로 기본 찌 채비를 늘어뜨린 대기 자세 (줄 점 켬): 연결구(0.25m 아래, 찌) · 봉돌 2g · 바늘 0.05g
+        // tipHeight 지면(높이 0)에서 팁까지 (m), 채비 길이는 1.75m
+        static RigSimulation CreateIdleRig(float tipHeight, float bendStiffness, float bendDamping)
+        {
+            const float sinkerMass = 0.002f;
+            const float hookMass = 0.00005f;
+            var ground = new FlatEnvironment();
+            ground.SetGround(0f);
+            var simulation = CreateSimulation(ground, true);
+            Vector3 anchor = new Vector3(0f, tipHeight, 0f);
+            Vector3 axis = new Vector3(0f, 0.2f, 1f).normalized;
+            RigNode tip = simulation.AddNode("tip", 0.01f, anchor);
+            RodModel rod = simulation.AttachRod(tip);
+            Assert.IsTrue(rod.Configure(new RodSettings { referenceForce = 49.05f, referenceDeflection = 1.056f, maxDeflection = 1.296f, frequency = 3.2f, dampingRatio = 0.12f, airDrag = 3f }), "로드 값");
+            rod.Teleport(anchor - axis * 1.76f, axis, anchor);
+
+            var body = new RigHingedBody("float", FloatMass, 0.145f, RigShape.Stick(0.238f, 0.038f, FloatVolume, 0.116f, 0.059f), new RigMaterial(HeadFriction, 0f), bendStiffness, bendDamping);
+            RigNode connector = AddConnector(simulation, anchor + Vector3.down * 0.25f, body);
+            RigNode sinker = simulation.AddNode("sinker", sinkerMass, anchor + Vector3.down * 1.45f);
+            sinker.SetShape(RigShape.Sphere(sinkerMass, LeadDensity));
+            sinker.SetMaterial(new RigMaterial(0.5f));
+            RigNode hook = simulation.AddNode("hook", hookMass, anchor + Vector3.down * 1.75f);
+            hook.SetShape(RigShape.Point(0.005f, hookMass / 7850f, 0.005f));
+            hook.SetMaterial(new RigMaterial(0.5f));
+            simulation.AddSpan(tip, connector, 0.25f, LineStiffness, 1f).SetLineBody(LineDiameter, LineDensity);
+            simulation.AddSpan(connector, sinker, 1.2f, LineStiffness, 1f).SetLineBody(LineDiameter, LineDensity);
+            simulation.AddSpan(sinker, hook, 0.3f, LineStiffness, 1f).SetLineBody(LineDiameter, LineDensity);
+            body.SetDirection(Vector3.up);
+            return simulation;
+        }
+
+        // 23. 대기 자세에서 줄이 떨지 않음: 스텝마다 움직임이 바뀌는 양(위치의 2차 차이)이 작음 (매달림, 봉돌이 땅에 닿음 / 찌고무, 스냅)
+        //     줄을 연결구 무게(0.1g)만 보고 풀고 찌(8g)를 뒤에 맞추던 때는 줄 점이 초당 0.2 ~ 0.6m 로 떨었음
+        //     느린 흔들림(0.45Hz · 20mm)의 2차 차이는 약 0.06mm
+        [Test]
+        public void IdleRig_LineDoesNotJitter([Values(3f, 1.4f)] float tipHeight, [Values(true, false)] bool isRubber)
+        {
+            var simulation = CreateIdleRig(tipHeight, isRubber ? BendStiffness : 0f, isRubber ? 0.001f : 0.0002f);
+            Run(simulation, 10f);
+
+            var bodies = simulation.Bodies;
+            int count = bodies.Count;
+            var last = new Vector3[count];
+            var before = new Vector3[count];
+            float sum = 0f;
+            int samples = 0;
+            int steps = Mathf.RoundToInt(5f / StepTime);
+            for (int i = 0; i < steps; i++)
+            {
+                simulation.Step(StepTime);
+                Assert.AreEqual(count, bodies.Count, "줄 점 수가 바뀌지 않음");
+                for (int k = 0; k < count; k++)
+                {
+                    Vector3 position = bodies[k].Position;
+                    if (i >= 2)
+                    {
+                        sum += (position - last[k] * 2f + before[k]).magnitude;
+                        samples++;
+                    }
+                    before[k] = last[k];
+                    last[k] = position;
+                }
+            }
+
+            AssertFinite(simulation);
+            Assert.Greater(count, simulation.Nodes.Count, "줄 점이 있음");
+            Assert.Less(sum / samples, 0.0003f, "스텝마다 움직임이 바뀐 양 평균 (m)");
+        }
+
+        // 24. 봉돌이 땅에 닿은 대기 자세는 멈춤: 30초 뒤 노드 · 줄 점이 5초 동안 1mm 안
+        //     굽힘 강성 토크가 강성 × 각도일 때는 거꾸로 매달린 찌가 에너지를 받아 연결구가 1Hz · 14mm 로 계속 흔들렸음
+        [Test]
+        public void IdleRig_SinkerOnGround_Settles()
+        {
+            var simulation = CreateIdleRig(1.4f, BendStiffness, 0.001f);
+            Run(simulation, 30f);
+
+            var bodies = simulation.Bodies;
+            var start = new Vector3[bodies.Count];
+            for (int i = 0; i < start.Length; i++)
+                start[i] = bodies[i].Position;
+
+            float farthest = 0f;
+            int steps = Mathf.RoundToInt(5f / StepTime);
+            for (int i = 0; i < steps; i++)
+            {
+                simulation.Step(StepTime);
+                for (int k = 0; k < start.Length; k++)
+                    farthest = Mathf.Max(farthest, Vector3.Distance(bodies[k].Position, start[k]));
+            }
+
+            AssertFinite(simulation);
+            Assert.IsTrue(simulation.Nodes[2].IsOnGround, "봉돌이 땅에 닿음");
+            Assert.Less(farthest, 0.001f, "5초 동안 움직인 최대 거리 (m)");
         }
     }
 }

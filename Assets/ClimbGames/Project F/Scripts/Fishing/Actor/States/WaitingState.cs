@@ -23,7 +23,7 @@ namespace ClimbGames.ProjectF
 
             protected override void OnExit()
             {
-                Actor.Rig.SetRetrieveSpeed(0f);
+                Actor.Rig.SetReeling(0f);
             }
 
             protected override void OnFixedUpdate()
@@ -33,7 +33,7 @@ namespace ClimbGames.ProjectF
                 // 릴 감기 (감기 시작하면 던진 뒤의 프리스풀은 끝남)
                 FishingRig rig = Actor.Rig;
                 float reelingValue = Mathf.Max(0f, Input.Reel);
-                rig.SetRetrieveSpeed(reelingValue * Actor.Reel.RetrieveSpeed);
+                rig.SetReeling(reelingValue);
 
                 // 다 감았으면 회수: 찌 채비는 찌 위치까지만 감기므로 줄 길이만으로는 판정할 수 없음
                 if (reelingValue > 0f && (rig.IsFullyReeled || rig.LineLength < RetrieveLineLength))

@@ -92,6 +92,25 @@ namespace ClimbGames.ProjectF
             return profile;
         }
 
+        // 이 휨 표를 쓰는 로드 값 (RodModel.Configure). 표는 복사하지 않고 함께 씀
+        // frequency 하중 없을 때 팁 진동수 (Hz), dampingRatio 감쇠비, airDrag 공기 저항 (1/s), maxTipMass 팁 질량 상한 (kg, 0 이면 없음)
+        public RodSettings CreateSettings(float frequency, float dampingRatio, float airDrag, float maxTipMass = 0f)
+        {
+            return new RodSettings()
+            {
+                referenceForce = PowerForce,
+                referenceDeflection = PowerDeflection,
+                maxDeflection = MaxDeflection,
+                frequency = frequency,
+                dampingRatio = dampingRatio,
+                airDrag = airDrag,
+                maxTipMass = maxTipMass,
+                forceByDeflection = forceByDeflection,
+                reachByAngle = reachByAngle,
+                reachAngleRange = MaxAngle,
+            };
+        }
+
         // 강성을 직접 줘서 만듦 (buttStiffness 손잡이 쪽 마디 강성 N·m/rad, stiffnessRatio 팁 / 손잡이 강성 비, powerForce 파워 하중 N)
         public static RodProfile CreateFromStiffness(float[] jointOffsets, float buttStiffness, float stiffnessRatio, float powerForce)
         {

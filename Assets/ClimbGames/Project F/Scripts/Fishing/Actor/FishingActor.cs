@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 
 namespace ClimbGames.ProjectF
 {
-    // 낚시하는 캐릭터와 장비 (캐릭터, 로드, 릴, 채비)
+    // 낚시하는 캐릭터와 채비. 장비(로드 · 릴 · 줄 · 찌 등)는 처음 들어올 때 만들어 채비(FishingRig)에 닮
     // 채비 물리(FishingRig)의 사건을 낚시 이벤트(FishingEvent)로 내보내고, 회수 이벤트를 받아 줄을 감음
     public class FishingActor : MonoBehaviour
     {
@@ -16,8 +16,6 @@ namespace ClimbGames.ProjectF
         private const float PullOutTime = 1f;           // 회수할 때 감는 시간 (초)
 
         [SerializeField] private FishingCharacter fishingCharacter;
-        [SerializeField] private FishingRod fishingRod;
-        [SerializeField] private FishingReel fishingReel;
         [SerializeField] private FishingRig fishingRig;
 
         private PlayerModel model;      // 표시용 데이터 (원격 플레이어도 같은 모델로 그림)
@@ -27,9 +25,9 @@ namespace ClimbGames.ProjectF
         private bool isSubscribedToRig;
 
         public FishingCharacter Character => fishingCharacter;
-        public FishingRod Rod => fishingRod;
-        public FishingReel Reel => fishingReel;
         public FishingRig Rig => fishingRig;
+        // 게임에서 장비를 바꿀 수 있는 때: 대기(Idle) 상태에서만 (바꾸는 쪽이 확인)
+        public bool CanChangeEquipment => model != null && model.FishingState.CurrentValue == FishingState.Idle && fishingRig.CanChangeEquipment;
 
         public async UniTask Initialize(PlayerModel model, FishingSpot spot)
         {
@@ -40,29 +38,23 @@ namespace ClimbGames.ProjectF
             var eulerAngles = spot.SpawnPoint.rotation.eulerAngles;
             transform.SetPositionAndRotation(spot.SpawnPoint.position, Quaternion.AngleAxis(eulerAngles.y, Vector3.up));
 
-            // 착용
-            fishingRod.transform.SetParent(fishingCharacter.RodHandle, false);
-            fishingRod.transform.localPosition = Vector3.zero;
-            fishingReel.ApplyGear(model.Gear);
+            // 장비를 달기 전에 구독: 달면서 드랙 노브 범위와 기본값이 정해짐
+            SubscribeRig();
+            disposables.Clear();
+            model.DragKg.Subscribe(SetDrag).AddTo(disposables);     // 노브가 바뀌면(파이팅 중에도) 바로 릴에 반영
+            events.Receive<FishingEvent.OnPullOut>().Subscribe(OnPullOut).AddTo(disposables);   // 회수: 줄을 감아 채비(와 물고기)를 들어 올림
 
-            // 노브가 줄 강도 이상이면 드랙이 줄을 지켜 주지 못함 (UI 경고)
-            model.SetDragWarning(model.Gear.BreakKg);
-            model.ResetDrag();
+            // 장비는 처음 한 번만 만듦. 다시 들어오면 달려 있던 장비 그대로 (드랙 노브만 기본값으로)
+            if (fishingRig.Equipments.Count > 0)
+                ResetDrag();
+            else if (FishingEquipmentFactory.AttachAll(fishingRig, model.Gear, model.Rig, fishingCharacter.RodHandle) == false)
+                Debug.LogError("[FishingActor] 달지 못한 장비가 있습니다. (장비 프리팹 주소 확인)");
             await UniTask.NextFrame();
 
-            // 채비 생성 (로드 팁은 채비 물리에서 스프링에 묶인 노드로 풂). 대기 자세는 Idle 진입에서 정함.
-            if (fishingRig.Build(model.Gear, model.Rig, GetFarthestDistance(model.Rig) + StartTipLength) == false)
+            // 채비 물리 생성 (로드 팁은 채비 물리에서 스프링에 묶인 노드로 풂). 대기 자세는 Idle 진입에서 정함.
+            if (fishingRig.Rebuild(fishingRig.FarthestDistance + StartTipLength) == false)
                 Debug.LogError("[FishingActor] 채비를 만들지 못했습니다. (로드 본 정보·장비 데이터 확인)");
             model.SetLineLength(fishingRig.LineLength);
-
-            // 드랙 노브: 장비 기본값으로 맞추고, 노브가 바뀌면(파이팅 중에도) 바로 릴에 반영
-            disposables.Clear();
-            model.DragKg.Subscribe(SetDrag).AddTo(disposables);
-
-            // 회수: 줄을 감아 채비(와 물고기)를 들어 올림
-            events.Receive<FishingEvent.OnPullOut>().Subscribe(OnPullOut).AddTo(disposables);
-
-            SubscribeRig();
         }
 
         void OnDestroy()
@@ -80,6 +72,7 @@ namespace ClimbGames.ProjectF
             fishingRig.RigLanded += OnRigLanded;
             fishingRig.RigGrounded += OnRigGrounded;
             fishingRig.RigLifted += OnRigLifted;
+            fishingRig.EquipmentChanged += OnEquipmentChanged;
         }
 
         void UnsubscribeRig()
@@ -91,27 +84,31 @@ namespace ClimbGames.ProjectF
             fishingRig.RigLanded -= OnRigLanded;
             fishingRig.RigGrounded -= OnRigGrounded;
             fishingRig.RigLifted -= OnRigLifted;
-        }
-
-        // 채비에서 가장 먼 장비의 바늘에서의 거리 (m)
-        static float GetFarthestDistance(RigSetup setup)
-        {
-            float farthest = 0f;
-            if (setup == null || setup.items == null)
-                return farthest;
-
-            for (int i = 0; i < setup.items.Count; i++)
-            {
-                if (setup.items[i] != null && float.IsFinite(setup.items[i].distance))
-                    farthest = Mathf.Max(farthest, setup.items[i].distance);
-            }
-            return farthest;
+            fishingRig.EquipmentChanged -= OnEquipmentChanged;
         }
 
         void SetDrag(float kg)
         {
-            fishingReel.SetDrag(kg);
-            fishingRig.SetDrag(fishingReel.DragForce);
+            fishingRig.SetDrag(kg * FishingPhysics.KgToNewton);
+        }
+
+        // 드랙 노브를 달린 장비의 범위 안 기본값으로
+        void ResetDrag()
+        {
+            model.SetDragRange(fishingRig.MaxDragKg, fishingRig.BreakKg);
+            model.SetDrag(fishingRig.DefaultDragKg);
+        }
+
+        // 릴 · 원줄이 바뀌면 드랙 노브 범위와 경고 기준을 맞춤. 노브를 기본값으로 돌리는 것은 새로 달았을 때만
+        void OnEquipmentChanged(FishingEquipment equipment, EquipmentChange change)
+        {
+            if (equipment is FishingReel == false && (equipment is FishingLine line && line.IsLeader == false) == false)
+                return;
+
+            if (change == EquipmentChange.Attached)
+                ResetDrag();
+            else
+                model.SetDragRange(fishingRig.MaxDragKg, fishingRig.BreakKg);
         }
 
         void OnRigLanded(RigContact contact)

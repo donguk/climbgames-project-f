@@ -39,7 +39,7 @@ namespace ClimbGames.ProjectF
             {
                 get
                 {
-                    return Actor.Rod.transform.forward.TryFlatNormalize(out Vector3 forward, 0.0001f) ? forward : Vector3.zero;
+                    return Actor.Rig.Rod != null && Actor.Rig.Rod.transform.forward.TryFlatNormalize(out Vector3 forward, 0.0001f) ? forward : Vector3.zero;
                 }
             }
 

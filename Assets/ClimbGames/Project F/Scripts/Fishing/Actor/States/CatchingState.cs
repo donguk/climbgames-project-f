@@ -19,8 +19,7 @@ namespace ClimbGames.ProjectF
                 {
                     Events.Publish(new FishingEvent.OnPullOut()
                     {
-                        hookedFish = Fish.Body,
-                        rod = Actor.Rod
+                        hookedFish = Fish.Body
                     });
                 }).AddTo(this);
 

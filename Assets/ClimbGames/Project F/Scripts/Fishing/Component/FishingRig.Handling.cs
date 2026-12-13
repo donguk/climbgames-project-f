@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace ClimbGames.ProjectF
@@ -18,7 +17,6 @@ namespace ClimbGames.ProjectF
         private const float HandNodeMass = 0.001f;          // 위치 고정 노드라 값은 쓰이지 않음 (kg)
         private const float MinTipSpanLength = 0.05f;       // 감을 때 남기는 팁 ~ 첫 장비 줄 길이 (m)
         private const float FullyReeledMargin = 0.01f;      // 다 감긴 것으로 보는 여유 (m)
-        private const float SlideTolerance = 1e-5f;         // 이보다 작은 위치 차(m)는 맞은 것으로 봄
 
         [Header("Handling (값은 옛 줄 프리팹에서 가져옴)")]
         [Tooltip("오버헤드 대기: 팁 ~ 첫 장비 줄 길이 (m)")]
@@ -44,7 +42,6 @@ namespace ClimbGames.ProjectF
         [Tooltip("물에 있던 채비가 들린 것으로 보는 높이 (m, 수면 위)")]
         [SerializeField, Range(0f, 2f)] private float liftHeight = 0.25f;
 
-        private readonly List<float> itemDistances = new List<float>();     // items 와 같은 순서: 바늘에서의 목표 거리 (m)
         private readonly RigContactTracker contactTracker = new RigContactTracker();
         private RigNode handNode;
         private Transform handTarget;
@@ -52,7 +49,6 @@ namespace ClimbGames.ProjectF
         private float handTimer;            // 손이 줄을 잡으러 가는 남은 시간 (초): 이 동안 줄 길이를 목표 장력 길이로 맞춤
         private bool isOverhead;            // 오버헤드 대기: 팁 ~ 첫 장비 줄 길이를 overheadTipLength 로 유지
         private float overheadTimer;
-        private float reelDrag;             // 낚시 중 릴 드랙 (N): 대기 자세(릴 잠금)·던지기(프리스풀) 뒤에 릴에 다시 넣는 값
         private bool isCasting;             // 던진 뒤 착수 처리가 끝나기 전
         private bool hasLanded;
         private float landingTimer;
@@ -64,12 +60,6 @@ namespace ClimbGames.ProjectF
         private float holdTension;
         private float reelInLength;         // 회수: 목표 줄 길이 (m)
         private float reelInTimer;          // 회수: 남은 시간 (초, 0 이하면 회수 중 아님)
-        private EndPullForce endPull;
-        private FishThrustForce fishThrust;
-        private bool hasFish;               // 줄 끝 노드가 물고기 질량·몸체를 가짐
-        private float hookMass;             // 물고기를 붙이기 전 줄 끝 노드의 질량 (kg)
-        private RigShape hookShape;         // 물고기를 붙이기 전 줄 끝 노드의 모양
-        private RigMaterial hookMaterial;   // 물고기를 붙이기 전 줄 끝 노드의 재질
 
         // 던진 채비가 처음 물에 닿음 (던질 때마다 RigLanded · RigGrounded 중 하나가 한 번)
         public event Action<RigContact> RigLanded;
@@ -83,20 +73,19 @@ namespace ClimbGames.ProjectF
         public bool IsOverhead => isOverhead;
         public bool IsCasting => isCasting;
         public bool IsReelingIn => reelInTimer > 0f;
-        public bool HasFish => hasFish;
+        public bool HasFish => tackle.HasLoad;
         // 물고기 추진 힘 모듈 (채비를 만든 뒤에만 있음). AttachFish 뒤 Activate · SetInput 으로 씀.
-        public FishThrustForce FishThrust => fishThrust;
+        public FishThrustForce FishThrust => tackle.FishThrust;
         // 채비가 물에 있음: 찌가 있으면 찌, 없으면 줄 끝(바늘)이 물에 닿아 있음
         public bool IsInWater
         {
             get
             {
-                if (simulation == null)
+                if (Simulation == null)
                     return false;
 
-                int index = FindItem(RigItemKind.Bobber);
-                RigNode node = index >= 0 ? itemNodes[index] : simulation.EndNode;
-                return node != null && simulation.IsInWater(node);
+                RigAttachment bobber = tackle.Find(RigItemKind.Bobber);
+                return Simulation.IsInWater(bobber != null ? bobber.Node : Simulation.EndNode);
             }
         }
         public RigNode HandNode => handNode;
@@ -105,10 +94,10 @@ namespace ClimbGames.ProjectF
         // 목표 처짐이 되게 줄 길이를 정할 때 계산한 팁 ~ 손 줄 장력 (N). 손이 잡고 있지 않거나 계산하지 못했으면 0.
         public float HoldTension => handNode != null ? holdTension : 0f;
         // 풀린 줄 전체 길이 (m)
-        public float LineLength => simulation != null ? simulation.TotalLength : 0f;
+        public float LineLength => Simulation != null ? Simulation.TotalLength : 0f;
         // 더 감을 수 없는 줄 길이 (m): 팁에 가장 가까운 장비의 바늘에서의 거리 + 남기는 길이
-        public float MinLength => simulation != null && itemNodes.Count > 0 ? GetDistance(simulation, itemNodes[0]) + MinTipSpanLength : 0f;
-        public bool IsFullyReeled => simulation != null && LineLength <= MinLength + FullyReeledMargin;
+        public float MinLength => Simulation != null ? (tackle.Attachments.Count > 0 ? tackle.GetCurrentDistance(tackle.Attachments[0]) : 0f) + MinTipSpanLength : 0f;
+        public bool IsFullyReeled => Simulation != null && LineLength <= MinLength + FullyReeledMargin;
         // 마지막 던지기: 계획 결과(실패했으면 isValid false), 계획에 걸린 시간(ms), 실제 비행 시간(초, 착수 전이면 음수), 실제 착수 지점
         public CastPlan LastCast => lastCast;
         public float LastCastMilliseconds => lastCastMilliseconds;
@@ -116,11 +105,17 @@ namespace ClimbGames.ProjectF
         public Vector3 LastLanding => lastLanding;
 
         // 피칭 대기: hand 가 바늘 바로 위 줄을 잡음. transitionTime(초) 동안 손 노드가 줄 위에서 손 위치로 옮겨가고 줄 길이를 맞춤 (음수면 설정 값)
-        // 채비가 없거나 손이 없으면 false
+        // 손이 없거나 채비를 만들지 않았으면 false. 로드나 줄을 뗀 동안이면 기억했다가 다시 달 때 잡음
         public bool HoldByHand(Transform hand, float transitionTime = -1f)
         {
-            if (IsBuilt == false || hand == null)
+            if (hand == null)
                 return false;
+            if (IsBuilt == false)
+            {
+                resumeHand = hand;
+                isResumeOverhead = false;
+                return isRunning;
+            }
 
             EndCast();
             reelInTimer = 0f;
@@ -130,9 +125,9 @@ namespace ClimbGames.ProjectF
             handTarget = hand;
 
             // 잡는 동안 릴은 잠금: 전환 뒤 줄 길이는 고정이고, 손이 움직이면 로드가 휘면서 받음
-            ReelModel reel = simulation.Reel;
+            ReelModel reel = Simulation.Reel;
             reel.Mode = ReelMode.Locked;
-            reel.SetDrag(reelDrag);
+            ApplyDrag();
             reel.SetRetrieveSpeed(0f);
 
             float duration = float.IsFinite(transitionTime) && transitionTime >= 0f ? transitionTime : castingTypeTransitionTime;
@@ -141,10 +136,10 @@ namespace ClimbGames.ProjectF
                 return true;
 
             // 손 노드는 바늘 위 구간의, 바늘에서 잡는 거리만큼 떨어진 줄 위에서 시작
-            var spans = simulation.Spans;
+            var spans = Simulation.Spans;
             RigSpan span = spans[spans.Count - 1];
             float holdDistance = pitchingLineLength * Mathf.Clamp01(handDistance / maxAttachDistance);
-            handNode = simulation.InsertNode(span, HandNodeName, HandNodeMass, span.RestLength - holdDistance, true);
+            handNode = Simulation.InsertNode(span, HandNodeName, HandNodeMass, span.RestLength - holdDistance, true);
             if (handNode == null)
             {
                 handTimer = 0f;
@@ -159,50 +154,55 @@ namespace ClimbGames.ProjectF
         public void ReleaseHand()
         {
             if (IsBuilt == false)
+            {
+                resumeHand = null;
+                isResumeOverhead = true;
                 return;
+            }
 
             EndCast();
             reelInTimer = 0f;
             DropHand();
 
-            ReelModel reel = simulation.Reel;
+            ReelModel reel = Simulation.Reel;
             reel.Mode = ReelMode.Locked;
-            reel.SetDrag(reelDrag);
+            ApplyDrag();
             reel.SetRetrieveSpeed(0f);
 
             isOverhead = true;
             overheadTimer = Mathf.Max(Time.fixedDeltaTime, castingTypeTransitionTime);
         }
 
-        // 장비 위치: kind 장비(같은 종류가 여럿이면 팁에 가까운 것)의 바늘에서의 거리 (m). 장비는 itemSlideSpeed 로 줄을 따라 미끄러짐.
+        // 장비 위치: kind 장비(같은 종류가 여럿이면 팁에 가까운 것)의 바늘에서의 거리 (m). 이웃 장비를 넘지 않게 자르고, itemSlideSpeed 로 줄을 따라 미끄러짐.
         // 바늘, 없는 장비, 유한하지 않은 값은 false
         public bool SetItemDistance(RigItemKind kind, float distance)
         {
-            int index = FindItem(kind);
-            if (index < 0 || kind == RigItemKind.Hook || float.IsFinite(distance) == false)
+            RigAttachment attachment = tackle.Find(kind);
+            if (attachment == null || float.IsFinite(distance) == false || tackle.SetDistance(attachment, Mathf.Min(distance, maxAttachDistance)) == false)
                 return false;
 
-            itemDistances[index] = Mathf.Clamp(distance, RigSpan.MinLength, maxAttachDistance);
+            SyncDistances();
             return true;
         }
 
         // kind 장비의 지금 바늘에서의 거리 (m). 없으면 음수.
         public float GetItemDistance(RigItemKind kind)
         {
-            int index = FindItem(kind);
-            return index >= 0 && simulation != null ? GetDistance(simulation, itemNodes[index]) : -1f;
+            RigAttachment attachment = tackle.Find(kind);
+            return attachment != null && Simulation != null ? tackle.GetCurrentDistance(attachment) : -1f;
         }
 
         // 채비를 target 으로 던짐 (angle: 수평 위로 던지는 각도, deg). 속도를 구하지 못하면 던지지 않고 false (채비 상태 그대로)
+        // 로드 · 줄 · 릴 · 바늘 가운데 하나라도 없으면 던지지 않고 false
         // 손이 잡고 있었으면 놓음. 릴은 프리스풀, 줄 길이 상한 = 예측한 착수 때 줄 길이 × (1 + castLengthMargin)
         public bool Cast(Vector3 target, float angle)
         {
-            if (IsBuilt == false)
+            if (CanCast == false)
                 return false;
 
             // 복제본으로 던질 준비를 하고 계획: 실패하면 실제 채비는 건드리지 않음
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            RigSimulation clone = simulation.Clone();
+            RigSimulation clone = Simulation.Clone();
             PrepareCast(clone, handNode != null ? clone.Nodes[IndexOfNode(handNode)] : null);
             bool isPlanned = CastPlanner.TryPlan(clone, target, angle, out lastCast);
             lastCastMilliseconds = (float)((System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
@@ -211,7 +211,7 @@ namespace ClimbGames.ProjectF
                 return false;
 
             bool hadHand = handNode != null;
-            PrepareCast(simulation, handNode);
+            PrepareCast(Simulation, handNode);
             handNode = null;
             handTarget = null;
             handSample.Reset();
@@ -221,11 +221,11 @@ namespace ClimbGames.ProjectF
             if (hadHand)
                 OnTopologyChanged();
 
-            simulation.Reel.SetDrag(reelDrag);
-            simulation.Reel.SetMaxLength(lastCast.lineLength * (1f + castLengthMargin));
-            CastPlanner.Launch(simulation, lastCast.velocity);
+            ApplyDrag();
+            Simulation.Reel.SetMaxLength(lastCast.lineLength * (1f + castLengthMargin));
+            CastPlanner.Launch(Simulation, lastCast.velocity);
 
-            contactTracker.Arm(simulation);
+            contactTracker.Arm(Simulation);
             isCasting = true;
             hasLanded = false;
             landingTimer = 0f;
@@ -240,13 +240,13 @@ namespace ClimbGames.ProjectF
                 EndCast();
         }
 
-        // 감기 속도 (m/s, 0 이면 멈춤). 던진 뒤 프리스풀 중에 감으면 프리스풀을 끝냄.
-        public void SetRetrieveSpeed(float speed)
+        // 감기: input 0 ~ 1 × 릴의 감기 속도 (0 이면 멈춤, 릴이 없으면 감기지 않음). 던진 뒤 프리스풀 중에 감으면 프리스풀을 끝냄.
+        public void SetReeling(float input)
         {
             if (IsBuilt == false)
                 return;
 
-            speed = MathUtility.NonNegative(speed);
+            float speed = tackle.HasReel ? MathUtility.ClampFinite(input, 0f, 1f, 0f) * tackle.Reel.RetrieveSpeed : 0f;
             if (speed > 0f)
             {
                 if (isCasting)
@@ -254,17 +254,17 @@ namespace ClimbGames.ProjectF
                 if (IsFullyReeled)
                     speed = 0f;
             }
-            simulation.Reel.SetRetrieveSpeed(speed);
+            Simulation.Reel.SetRetrieveSpeed(speed);
         }
 
-        // 낚시 중 릴 드랙 (N): 드랙 모드에서 줄 장력이 이 값을 넘으면 풀림. 대기 자세(릴 잠금)에서는 값만 기억함.
+        // 드랙 노브 (N, 릴 최대 드랙까지): 드랙 모드에서 줄 장력이 이 값을 넘으면 풀림. 대기 자세(릴 잠금)에서는 값만 기억함.
         public void SetDrag(float force)
         {
-            if (IsBuilt == false || float.IsFinite(force) == false)
+            if (float.IsFinite(force) == false)
                 return;
 
-            reelDrag = MathUtility.NonNegative(force);
-            simulation.Reel.SetDrag(reelDrag);
+            dragForce = MathUtility.NonNegative(force);
+            ApplyDrag();
         }
 
         // 회수: 손을 놓고 릴을 잠근 채 duration(초)에 나눠 줄 길이를 lineLength(m)까지 감아 채비를 들어 올림
@@ -278,9 +278,9 @@ namespace ClimbGames.ProjectF
             DropHand();
             isOverhead = false;
 
-            ReelModel reel = simulation.Reel;
+            ReelModel reel = Simulation.Reel;
             reel.Mode = ReelMode.Locked;
-            reel.SetDrag(reelDrag);
+            ApplyDrag();
             reel.SetRetrieveSpeed(0f);
 
             reelInLength = Mathf.Max(MinLength, lineLength);
@@ -290,76 +290,49 @@ namespace ClimbGames.ProjectF
         // 입질: 줄 끝(바늘)을 direction 으로 force(N) 만큼 당김 (음수면 반대로)
         public void SetEndPull(Vector3 direction, float force)
         {
-            if (endPull != null)
-                endPull.Set(direction, force);
+            tackle.EndPull?.Set(direction, force);
         }
 
         public void ClearEndPull()
         {
-            if (endPull != null)
-                endPull.Clear();
+            tackle.EndPull?.Clear();
         }
 
         // 물고기를 줄 끝 노드에 붙임: 노드 질량 = 바늘 + mass, 모양 · 재질 = shape · material. position 이 유한하면 노드를 그 자리로 (속도 0).
-        // 추진은 FishThrust.Activate 로 따로 켬. 채비가 없으면 false.
+        // 추진은 FishThrust.Activate 로 따로 켬. 채비나 바늘이 없으면 false.
         public bool AttachFish(float mass, RigShape shape, RigMaterial material, Vector3 position)
         {
-            if (IsBuilt == false || simulation.EndNode == null)
-                return false;
-
             DetachFish();
             ClearEndPull();
+            if (tackle.SetLoad(mass, shape, material) == false)
+                return false;
 
-            RigNode node = simulation.EndNode;
-            hookMass = node.Mass;
-            hookShape = node.Shape;
-            hookMaterial = node.Material;
-            hasFish = true;
-            node.SetMass(hookMass + MathUtility.NonNegative(mass));
-            node.SetShape(shape);
-            node.SetMaterial(material);
             if (position.IsFinite())
-                simulation.Teleport(node, position);
+                Simulation.Teleport(Simulation.EndNode, position);
             return true;
         }
 
         // 붙은 물고기의 질량 · 모양 · 재질을 바꿈 (잠긴 만큼 함께 끌리는 물, 땅 마찰)
         public void SetFish(float mass, RigShape shape, RigMaterial material)
         {
-            if (hasFish == false || simulation == null || simulation.EndNode == null)
-                return;
-
-            simulation.EndNode.SetMass(hookMass + MathUtility.NonNegative(mass));
-            simulation.EndNode.SetShape(shape);
-            simulation.EndNode.SetMaterial(material);
+            if (HasFish)
+                tackle.SetLoad(mass, shape, material);
         }
 
         // 물고기를 풂: 줄 끝 노드를 바늘의 질량 · 모양 · 재질로 되돌리고 추진을 끔
         public void DetachFish()
         {
-            if (fishThrust != null)
-                fishThrust.Deactivate();
-            if (hasFish == false)
-                return;
-
-            hasFish = false;
-            if (simulation == null || simulation.EndNode == null)
-                return;
-
-            simulation.EndNode.SetMass(hookMass);
-            simulation.EndNode.SetShape(hookShape);
-            simulation.EndNode.SetMaterial(hookMaterial);
+            tackle.FishThrust?.Deactivate();
+            if (HasFish)
+                tackle.ClearLoad();
         }
 
-        void InitializeHandling(float drag)
+        void InitializeHandling()
         {
-            reelDrag = drag;
-            itemDistances.Clear();
-            for (int i = 0; i < items.Count; i++)
-                itemDistances.Add(items[i].Distance);
-
+            isHoldFitNeeded = false;
+            ApplyDrag();
             contactTracker.LiftHeight = liftHeight;
-            contactTracker.Sync(simulation);
+            contactTracker.Sync(Simulation);
         }
 
         void ClearHandling()
@@ -371,16 +344,12 @@ namespace ClimbGames.ProjectF
             isOverhead = false;
             overheadTimer = 0f;
             reelInTimer = 0f;
-            hasFish = false;
-            endPull = null;
-            fishThrust = null;
             isCasting = false;
             hasLanded = false;
             landingTimer = 0f;
             lastCast = default;
             lastCastMilliseconds = 0f;
             lastFlightTime = -1f;
-            itemDistances.Clear();
             contactTracker.Clear();
         }
 
@@ -417,17 +386,19 @@ namespace ClimbGames.ProjectF
                 Vector3 position = handSample.HasValue ? handSample.Evaluate(Time.fixedTime) : handTarget.position;
                 if (handTimer > deltaTime)
                     position = Vector3.Lerp(handNode.Position, position, deltaTime / handTimer);
-                simulation.SetKinematicTarget(handNode, position);
+                Simulation.SetKinematicTarget(handNode, position);
             }
 
             bool hasSlid = SlideItems(deltaTime);
 
-            if (handNode != null && (handTimer > 0f || hasSlid))
+            // 장비가 바뀌었으면 줄 길이를 한 번 다시 맞춤 (줄 강성 · 장비 자리가 달라짐)
+            if (handNode != null && (handTimer > 0f || hasSlid || isHoldFitNeeded))
                 FitHoldLength(deltaTime);
             else if (isOverhead)
                 FitOverheadLength(deltaTime);
             else if (reelInTimer > 0f)
                 FitReelInLength(deltaTime);
+            isHoldFitNeeded = false;
 
             if (handTimer > 0f)
                 handTimer -= deltaTime;
@@ -440,8 +411,8 @@ namespace ClimbGames.ProjectF
             }
 
             // 다 감기면 감기를 멈춤
-            ReelModel reel = simulation.Reel;
-            if (reel.RetrieveSpeed > 0f && simulation.Spans[0].RestLength <= MinTipSpanLength)
+            ReelModel reel = Simulation.Reel;
+            if (reel.RetrieveSpeed > 0f && Simulation.Spans[0].RestLength <= MinTipSpanLength)
                 reel.SetRetrieveSpeed(0f);
         }
 
@@ -449,7 +420,7 @@ namespace ClimbGames.ProjectF
         void UpdateContacts()
         {
             contactTracker.LiftHeight = liftHeight;
-            contactTracker.Update(simulation);
+            contactTracker.Update(Simulation);
 
             var contacts = contactTracker.Contacts;
             for (int i = 0; i < contacts.Count; i++)
@@ -457,7 +428,7 @@ namespace ClimbGames.ProjectF
                 RigContact contact = contacts[i];
                 if (contact.Kind == RigContactKind.LeftWater)
                 {
-                    if (itemNodes.Count > 0 && contact.Node == itemNodes[0])
+                    if (contact.Node == (tackle.Attachments.Count > 0 ? tackle.Attachments[0].Node : Simulation.EndNode))
                         RigLifted?.Invoke(contact);
                     continue;
                 }
@@ -485,9 +456,9 @@ namespace ClimbGames.ProjectF
 
             isCasting = false;
             hasLanded = false;
-            ReelModel reel = simulation.Reel;
+            ReelModel reel = Simulation.Reel;
             reel.Mode = ReelMode.Drag;
-            reel.SetDrag(reelDrag);
+            ApplyDrag();
             reel.SetMaxLength(float.PositiveInfinity);
         }
 
@@ -496,16 +467,7 @@ namespace ClimbGames.ProjectF
         {
             RemoveHand(target, hand);
 
-            // 손 노드가 빠지면 Spans[k] (k ≥ 1) 는 items[k − 1] ~ items[k] 사이 줄
-            // 미끄러짐을 기다리지 않고 바로 늘림: 비행 중 줄 길이가 바뀌면 계획한 궤적과 달라짐
-            var spans = target.Spans;
-            for (int i = 1; i < spans.Count && i < itemDistances.Count; i++)
-            {
-                float length = itemDistances[i - 1] - itemDistances[i];
-                if (length > spans[i].RestLength)
-                    spans[i].SetRestLength(length);
-            }
-
+            tackle.SpreadAttachments(target);
             CastPlanner.Prepare(target, castSpoolFriction);
         }
 
@@ -520,32 +482,16 @@ namespace ClimbGames.ProjectF
         }
 
         // 장비를 목표 위치로 미끄러뜨림. 하나라도 움직였으면 true.
-        // 피칭 대기에서는 장비를 pitchingLineLength 안으로 모은 위치가 목표
         bool SlideItems(float deltaTime)
         {
-            bool hasSlid = false;
-            float step = itemSlideSpeed * deltaTime;
-            for (int i = 0; i < items.Count; i++)
-            {
-                if (items[i].Kind == RigItemKind.Hook)
-                    continue;
+            SyncGather();
+            return tackle.Slide(itemSlideSpeed * deltaTime, handNode != null);
+        }
 
-                float wanted = itemDistances[i];
-                if (handNode != null)
-                    wanted = pitchingLineLength * Mathf.Clamp01(wanted / maxAttachDistance);
-
-                // 바늘에서의 거리가 줄어드는 쪽이 ShiftLength 의 양수 (노드가 바늘 쪽으로)
-                float difference = GetDistance(simulation, itemNodes[i]) - wanted;
-                if (Mathf.Abs(difference) <= SlideTolerance)
-                    continue;
-
-                // 손이 잡고 있으면 줄이 팽팽하므로 노드도 줄을 따라 함께 옮김 (줄 길이만 옮기면 장비가 끌려가다 지나쳐 줄이 남음)
-                // 그 밖에는 줄 길이만: 어느 쪽이 움직일지는 무게·부력이 정함 (물에 뜬 찌는 그대로 있고 봉돌이 오르내림)
-                float amount = Mathf.Clamp(difference, -step, step);
-                float moved = handNode != null ? simulation.SlideNode(itemNodes[i], amount) : simulation.ShiftLength(itemNodes[i], amount);
-                hasSlid |= moved != 0f;
-            }
-            return hasSlid;
+        // 피칭 대기에서는 장비를 pitchingLineLength 안으로 모은 위치가 목표
+        void SyncGather()
+        {
+            tackle.SetGather(handNode != null ? pitchingLineLength : 0f, maxAttachDistance);
         }
 
         // 피칭 대기: 로드가 목표 처짐만큼 휘는 줄 길이로 팁 쪽 구간을 맞춤
@@ -557,7 +503,7 @@ namespace ClimbGames.ProjectF
         // - 줄이 모자라면 바로 풀고 (늦으면 장력이 튐), 남으면 남은 전환 시간에 나눠 감음
         void FitHoldLength(float deltaTime)
         {
-            var spans = simulation.Spans;
+            var spans = Simulation.Spans;
             RigSpan tipSpan = spans[0];
             float others = 0f;      // 팁 쪽 구간을 뺀, 첫 장비 ~ 손 사이 줄 길이
             for (int i = 1; i < spans.Count; i++)
@@ -569,11 +515,11 @@ namespace ClimbGames.ProjectF
             if (tipSpan.Lower == handNode)
                 others = 0f;
 
-            Vector3 anchor = isTipKinematic ? tip.Position : simulation.Rod.Anchor;
+            Vector3 anchor = tackle.IsTipFixed ? tackle.Tip.Position : Simulation.Rod.Anchor;
             Vector3 hand = handNode.Position;
             float distance = Vector3.Distance(anchor, hand);
             holdTension = 0f;
-            if (isTipKinematic == false && simulation.Rod.TryGetPulledTip(hand, GetHoldDeflection(distance), out Vector3 pulledTip, out float tension))
+            if (tackle.IsTipFixed == false && Simulation.Rod.TryGetPulledTip(hand, GetHoldDeflection(distance), out Vector3 pulledTip, out float tension))
             {
                 distance = Vector3.Distance(pulledTip, hand);
                 holdTension = tension;
@@ -593,10 +539,10 @@ namespace ClimbGames.ProjectF
         // 피칭 대기의 목표 팁 처짐 (m) = 비율 × 로드 길이(그립 ~ 앵커). 로드의 최대 처짐과 reach(앵커 ~ 손 거리)를 넘지 않음
         float GetHoldDeflection(float reach)
         {
-            if (simulation == null || isTipKinematic)
+            if (Simulation == null || tackle.IsTipFixed)
                 return 0f;
 
-            RodModel rod = simulation.Rod;
+            RodModel rod = Simulation.Rod;
             float deflection = pitchingHoldDeflection * Vector3.Distance(rod.Grip, rod.Anchor);
             float limit = Mathf.Min(rod.Settings.maxDeflection, reach);
             return MathUtility.ClampFinite(deflection, 0f, Mathf.Max(0f, limit), 0f);
@@ -605,7 +551,7 @@ namespace ClimbGames.ProjectF
         // 오버헤드 대기: 팁 쪽 구간을 overheadTipLength 로. 전환 시간 동안은 남은 시간에 나눠, 그 뒤는 장비가 미끄러지는 속도로 따라감
         void FitOverheadLength(float deltaTime)
         {
-            RigSpan tipSpan = simulation.Spans[0];
+            RigSpan tipSpan = Simulation.Spans[0];
             float length = tipSpan.RestLength;
             float speed = itemSlideSpeed;
             if (overheadTimer > 0f)
@@ -622,9 +568,9 @@ namespace ClimbGames.ProjectF
         // 회수: 팁 쪽 구간을 남은 시간에 나눠 감아 전체 줄 길이를 reelInLength 로 (이미 짧으면 그대로)
         void FitReelInLength(float deltaTime)
         {
-            RigSpan tipSpan = simulation.Spans[0];
+            RigSpan tipSpan = Simulation.Spans[0];
             float length = tipSpan.RestLength;
-            float wanted = Mathf.Max(MinTipSpanLength, length - (simulation.TotalLength - reelInLength));
+            float wanted = Mathf.Max(MinTipSpanLength, length - (Simulation.TotalLength - reelInLength));
             if (wanted < length)
                 tipSpan.SetRestLength(Mathf.MoveTowards(length, wanted, (length - wanted) / Mathf.Max(reelInTimer, deltaTime) * deltaTime));
 
@@ -634,7 +580,7 @@ namespace ClimbGames.ProjectF
         // 손을 놓음 (손 노드를 뺌)
         void DropHand()
         {
-            RemoveHand(simulation, handNode);
+            RemoveHand(Simulation, handNode);
             if (handNode != null)
             {
                 handNode = null;
@@ -645,20 +591,9 @@ namespace ClimbGames.ProjectF
             handTimer = 0f;
         }
 
-        int FindItem(RigItemKind kind)
-        {
-            for (int i = 0; i < items.Count; i++)
-            {
-                if (items[i].Has(kind))    // 경첩 몸체 장비(찌)는 그 연결구 항목
-                    return i;
-            }
-
-            return -1;
-        }
-
         int IndexOfNode(RigNode node)
         {
-            var nodes = simulation.Nodes;
+            var nodes = Simulation.Nodes;
             for (int i = 0; i < nodes.Count; i++)
             {
                 if (nodes[i] == node)
@@ -666,21 +601,6 @@ namespace ClimbGames.ProjectF
             }
 
             return -1;
-        }
-
-        // node 에서 줄 끝(바늘)까지 줄 길이 (m)
-        static float GetDistance(RigSimulation target, RigNode node)
-        {
-            float distance = 0f;
-            bool isBelow = false;
-            var spans = target.Spans;
-            for (int i = 0; i < spans.Count; i++)
-            {
-                isBelow |= spans[i].Upper == node;
-                if (isBelow)
-                    distance += spans[i].RestLength;
-            }
-            return distance;
         }
     }
 }

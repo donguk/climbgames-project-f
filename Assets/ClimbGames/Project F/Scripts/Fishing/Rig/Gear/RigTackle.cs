@@ -1,0 +1,597 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ClimbGames.ProjectF
+{
+    // 지금 달려 있는 장비 한 벌과 그것으로 만든 시뮬레이션: 장비를 하나씩 달고, 떼고, 값을 바꿈
+    // (RigSetup 은 저장하는 채비 조합, RigTackle 은 지금 달려 있는 상태)
+    // - Unity 객체를 쓰지 않음: GameObject 없이 코드만으로 채비를 만들고 돌릴 수 있음
+    // - 뼈대는 로드 + 줄: 둘 다 있을 때만 Build 로 시뮬레이션(팁 — 줄 끝)이 생기고, 하나를 떼면 사라짐. 나머지 장비 목록은 남음
+    // - 줄 끝 노드는 늘 있음: 값 = 바늘(없으면 맨줄 끝) + 물고기. 바늘과 물고기가 같은 노드 값을 서로 덮지 않게 ApplyEnd 한 곳에서만 정함
+    // - 줄 위 장비는 목표 거리를 가지며 순서가 바뀌지 않음 (이웃을 넘지 않게 자름). 달 때 줄 길이는 늘리지 않고, 목표 자리까지는 Slide 로 미끄러짐
+    // 데이터는 복사해서 가지므로, 넘긴 쪽이 값을 바꾸면 Set... 을 다시 불러야 함
+    public class RigTackle
+    {
+        public const float BareEndMass = 0.00005f;      // 바늘이 없을 때 줄 끝 질량 (kg): 바늘(0.05g)과 같은 값. 줄 끝 매듭 정도
+        public const float MaxItemDistance = 100f;      // 바늘에서 장비까지 거리 상한 (m)
+        public const float MinTipLength = 0.1f;         // 만들 때 팁 ~ 첫 장비 줄 길이 하한 (m)
+        private const string TipNodeName = "Tip";
+        private const string EndNodeName = "줄 끝";
+        private const float TipNodeMass = 0.01f;        // 처음 값 (kg): 로드 모델이 로드 값으로 다시 정함
+        private const float LineAxialDamping = 1f;      // 줄의 길이 방향 감쇠 (N·s)
+        private const float SlideTolerance = 1e-5f;     // 이보다 작은 위치 차(m)는 맞은 것으로 봄
+
+        private readonly List<RigAttachment> attachments = new List<RigAttachment>();     // 줄 위 장비 (팁에서 가까운 순 = 목표 거리가 큰 순). 바늘 · 찌는 없음
+        private RigAttachment hook;
+        private RodSettings rod;
+        private bool hasRod;
+        private LineData line;
+        private LineData leader;
+        private ReelData reel;
+
+        private RigSimulation simulation;
+        private RigNode tip;
+        private bool isTipFixed;                // 로드 값이 맞지 않아 팁을 위치 고정 노드로 둠
+        private EndPullForce endPull;
+        private FishThrustForce fishThrust;
+
+        private bool hasLoad;                   // 줄 끝에 물고기가 걸림
+        private float loadMass;
+        private RigShape loadShape;
+        private RigMaterial loadMaterial;
+
+        private float gatherLength;             // 장비를 바늘에서 이 길이(m) 안으로 모음 (0 이면 모으지 않음)
+        private float gatherRange;              // 모을 때 이 목표 거리(m)가 gatherLength 자리에 옴
+
+        // 시뮬레이션 (로드나 줄이 없거나 아직 만들지 않았으면 null)
+        public RigSimulation Simulation => simulation;
+        public RigNode Tip => tip;
+        public RigNode EndNode => simulation?.EndNode;
+        public bool IsTipFixed => isTipFixed;
+        // 시뮬레이션이 있는 동안만 있음
+        public EndPullForce EndPull => endPull;
+        public FishThrustForce FishThrust => fishThrust;
+        // 줄 위 장비 (팁에서 가까운 순). 바늘은 Hook, 찌는 연결구의 Child
+        public IReadOnlyList<RigAttachment> Attachments => attachments;
+        public RigAttachment Hook => hook;
+        public bool HasRod => hasRod;
+        public bool HasReel => reel != null;
+        public bool HasLine => line != null;
+        // 시뮬레이션을 만들 수 있는지
+        public bool HasFrame => hasRod && line != null;
+        public LineData Line => line;
+        public LineData Leader => leader;
+        public ReelData Reel => reel;
+        public bool HasLoad => hasLoad;
+        // 가장 먼 장비의 바늘에서의 목표 거리 (m)
+        public float FarthestDistance => attachments.Count > 0 ? attachments[0].distance : 0f;
+
+        // 뼈대: 로드, 줄, 릴 --------------------------------------------------
+
+        // 로드를 달거나 값을 바꿈 (시뮬레이션이 있으면 바로 적용). 시뮬레이션은 Build 로 만듦
+        public void SetRod(RodSettings settings)
+        {
+            rod = settings;
+            hasRod = true;
+            if (simulation != null)
+                ApplyRod();
+        }
+
+        public void RemoveRod()
+        {
+            hasRod = false;
+            rod = default;
+            ClearSimulation();
+        }
+
+        // 원줄을 달거나 값을 바꿈
+        public void SetLine(LineData data)
+        {
+            if (data == null)
+                return;
+
+            line = (LineData)data.Clone();
+            ApplyLines();
+        }
+
+        public void RemoveLine()
+        {
+            line = null;
+            ClearSimulation();
+        }
+
+        // 목줄: 가장 아래 도래 밑 구간에 씀 (도래가 없으면 쓰는 곳이 없음). null 이면 뗌
+        public void SetLeader(LineData data)
+        {
+            leader = (LineData)data?.Clone();
+            ApplyLines();
+        }
+
+        // 릴을 달거나 값을 바꿈. 드랙 · 모드 · 감기는 시뮬레이션의 ReelModel 에 넣음
+        public void SetReel(ReelData data)
+        {
+            if (data != null)
+                reel = (ReelData)data.Clone();
+        }
+
+        // 릴을 뗌: 줄 길이가 고정됨 (ReelModel 은 잠근 채 남음)
+        public void RemoveReel()
+        {
+            reel = null;
+            ReelModel model = simulation?.Reel;
+            if (model == null)
+                return;
+
+            model.Mode = ReelMode.Locked;
+            model.SetRetrieveSpeed(0f);
+            model.SetMaxLength(float.PositiveInfinity);
+        }
+
+        // 시뮬레이션 ----------------------------------------------------------
+
+        // 달려 있는 장비로 시뮬레이션을 새로 만들어 앵커에서 중력 방향으로 늘어뜨림. 로드나 줄이 없으면 false
+        // grip 그립, axis 로드 축, anchor 로드가 휘지 않았을 때의 팁 위치, lineLength 팁에서 줄 끝까지 줄 길이 (m, 장비가 들어갈 길이보다 짧으면 늘림)
+        public bool Build(IFishingEnvironment environment, Vector3 gravity, Vector3 grip, Vector3 axis, Vector3 anchor, float lineLength)
+        {
+            ClearSimulation();
+            if (HasFrame == false || grip.IsFinite() == false || axis.IsFinite() == false || anchor.IsFinite() == false || gravity.IsFinite() == false)
+                return false;
+
+            simulation = new RigSimulation();
+            simulation.Environment = environment;
+            simulation.LinePoints.Enabled = true;   // 줄 점을 항상 넣음 (화면 줄은 물리 점으로 그림, 코어 기본값은 꺼짐)
+
+            simulation.AddForce(new GravityForce(gravity));
+            simulation.AddForce(new BuoyancyForce(gravity));
+            simulation.AddForce(new BodyDragForce());
+            simulation.AddForce(new LineLoadForce(gravity));
+            simulation.AddForce(new HingedBodyForce(gravity));
+            endPull = new EndPullForce();
+            fishThrust = new FishThrustForce();
+            simulation.AddForce(endPull);
+            simulation.AddForce(fishThrust);
+
+            // 로드: 팁 노드를 휘지 않은 팁 위치(앵커)에 놓고 스프링으로 묶음
+            tip = simulation.AddNode(TipNodeName, TipNodeMass, anchor);
+            simulation.AttachRod(tip);
+            ApplyRod();
+            simulation.Rod.Teleport(grip, axis, anchor);
+
+            // 팁 → 장비 → 줄 끝
+            Vector3 down = gravity.sqrMagnitude > 1e-6f ? gravity.normalized : Vector3.down;
+            float length = FarthestDistance + Mathf.Max(MinTipLength, MathUtility.OrDefault(lineLength, 0f) - FarthestDistance);
+            RigNode upper = tip;
+            float upperDistance = length;           // 위 노드에서 줄 끝까지 줄 길이
+            for (int i = 0; i < attachments.Count; i++)
+            {
+                RigAttachment attachment = attachments[i];
+                attachment.node = simulation.AddNode(attachment.Name, BareEndMass, anchor + down * (length - attachment.distance));
+                simulation.AddSpan(upper, attachment.node, upperDistance - attachment.distance, line.Stiffness, LineAxialDamping);
+                ApplyNode(attachment);
+                upper = attachment.node;
+                upperDistance = attachment.distance;
+            }
+            RigNode end = simulation.AddNode(EndNodeName, BareEndMass, anchor + down * length);
+            simulation.AddSpan(upper, end, upperDistance, line.Stiffness, LineAxialDamping);
+
+            ApplyEnd();
+            ApplyLines();
+            for (int i = 0; i < attachments.Count; i++)
+            {
+                if (attachments[i].child != null)
+                    CreateBody(attachments[i].child, -down);     // 처음엔 줄을 따라 위로 (곧 제 무게로 기욺)
+            }
+
+            // 릴: 팁 쪽 구간의 줄 길이를 맡음. 처음엔 잠금.
+            ReelModel model = simulation.AttachReel(simulation.Spans[0]);
+            model.SetRetrieveSpeed(0f);
+            model.Mode = ReelMode.Locked;
+            return true;
+        }
+
+        // 시뮬레이션만 지움: 달린 장비는 그대로 (물고기는 풀림)
+        public void ClearSimulation()
+        {
+            simulation = null;
+            tip = null;
+            isTipFixed = false;
+            endPull = null;
+            fishThrust = null;
+            hasLoad = false;
+            gatherLength = 0f;
+            for (int i = 0; i < attachments.Count; i++)
+            {
+                attachments[i].node = null;
+                if (attachments[i].child != null)
+                    attachments[i].child.body = null;
+            }
+            if (hook != null)
+                hook.node = null;
+        }
+
+        // 장비 달고 떼기 ------------------------------------------------------
+
+        // 줄 위 장비(봉돌 · 도래 · 연결구)나 바늘을 닮. distance 바늘에서의 목표 거리 (m, 바늘은 무시)
+        // 이미 바늘이 있는데 바늘을 달거나, 찌를 달거나(AttachBobber), 값이 없으면 null
+        public RigAttachment Attach(RigItemData data, float distance)
+        {
+            if (data == null || data.kind == RigItemKind.Bobber)
+                return null;
+
+            if (data.kind == RigItemKind.Hook)
+            {
+                if (hook != null)
+                    return null;
+
+                hook = new RigAttachment(data.kind, data.Clone()) { isAttached = true };
+                ApplyEnd();
+                return hook;
+            }
+
+            // 목표 거리가 같으면 먼저 달린 장비의 아래(바늘 쪽)로
+            distance = MathUtility.ClampFinite(distance, 0f, MaxItemDistance, 0f);
+            int index = 0;
+            while (index < attachments.Count && attachments[index].distance >= distance)
+                index++;
+
+            var attachment = new RigAttachment(data.kind, data.Clone());
+            if (simulation != null)
+            {
+                attachment.node = InsertNode(attachment, index, distance);
+                if (attachment.node == null)
+                    return null;
+            }
+
+            attachment.isAttached = true;
+            attachments.Insert(index, attachment);
+            attachment.distance = ClampDistance(index, distance);
+            ApplyNode(attachment);
+            ApplyLines();
+            return attachment;
+        }
+
+        // 찌를 연결구에 매닮. 연결구가 달려 있지 않거나 이미 찌가 있으면 null
+        public RigAttachment AttachBobber(BobberData data, RigAttachment connector)
+        {
+            if (data == null || connector == null || connector.isAttached == false || (connector.data is ConnectorData) == false || connector.child != null)
+                return null;
+
+            var attachment = new RigAttachment(RigItemKind.Bobber, data.Clone()) { isAttached = true, parent = connector };
+            connector.child = attachment;
+            if (simulation != null)
+                CreateBody(attachment, GetUpDirection());
+            return attachment;
+        }
+
+        // 장비를 뗌. 연결구를 떼면 매달린 찌도 떨어짐. 줄 길이 합과 다른 장비의 움직임은 그대로
+        public bool Detach(RigAttachment attachment)
+        {
+            if (attachment == null || attachment.isAttached == false)
+                return false;
+
+            if (attachment == hook)
+            {
+                if (hasLoad)
+                    return false;       // 물고기를 먼저 풀어야 함
+
+                hook = null;
+                attachment.node = null;
+                attachment.isAttached = false;
+                ApplyEnd();
+                return true;
+            }
+
+            if (attachment.parent != null)
+            {
+                if (simulation != null)
+                    simulation.DetachHingedBody(attachment.body);
+                ReleaseChild(attachment.parent);
+                return true;
+            }
+
+            if (attachments.Contains(attachment) == false || (simulation != null && simulation.RemoveNode(attachment.node) == false))
+                return false;
+
+            ReleaseChild(attachment);
+            attachments.Remove(attachment);
+            attachment.node = null;
+            attachment.isAttached = false;
+            ApplyLines();
+            return true;
+        }
+
+        // 달린 장비의 값을 바꿈 (위치 · 속도는 그대로). 장비 종류와 데이터가 맞지 않으면 false
+        public bool SetData(RigAttachment attachment, RigGearData data)
+        {
+            if (attachment == null || attachment.isAttached == false || data == null || data.GetType() != attachment.data.GetType())
+                return false;
+            if (data is RigItemData item && item.kind != attachment.Kind)
+                return false;
+
+            attachment.data = data.Clone();
+            if (attachment == hook)
+                ApplyEnd();
+            else if (attachment.parent != null)
+                ApplyBody(attachment);
+            else
+                ApplyNode(attachment);
+            return true;
+        }
+
+        // 바늘에서의 목표 거리 (m): 이웃 장비를 넘지 않게 자름. 찌는 연결구의 거리를 바꿈. 바늘이거나 값이 유한하지 않으면 false
+        public bool SetDistance(RigAttachment attachment, float distance)
+        {
+            if (attachment != null && attachment.parent != null)
+                attachment = attachment.parent;
+
+            int index = attachments.IndexOf(attachment);
+            if (index < 0 || float.IsFinite(distance) == false)
+                return false;
+
+            attachment.distance = ClampDistance(index, distance);
+            return true;
+        }
+
+        // 종류로 찾음 (같은 종류가 여럿이면 팁에 가까운 것, 없으면 null)
+        public RigAttachment Find(RigItemKind kind)
+        {
+            if (kind == RigItemKind.Hook)
+                return hook;
+
+            for (int i = 0; i < attachments.Count; i++)
+            {
+                if (attachments[i].Kind == kind)
+                    return attachments[i];
+                if (attachments[i].child != null && attachments[i].child.Kind == kind)
+                    return attachments[i].child;
+            }
+            return null;
+        }
+
+        // 물고기 --------------------------------------------------------------
+
+        // 줄 끝에 물고기를 걺 (걸려 있으면 값만 바꿈): 줄 끝 질량 = 바늘 + mass(kg), 모양 · 재질은 물고기 것
+        // 시뮬레이션이나 바늘이 없으면 false
+        public bool SetLoad(float mass, RigShape shape, RigMaterial material)
+        {
+            if (simulation == null || hook == null)
+                return false;
+
+            hasLoad = true;
+            loadMass = MathUtility.NonNegative(mass);
+            loadShape = shape;
+            loadMaterial = material;
+            ApplyEnd();
+            return true;
+        }
+
+        // 물고기를 풂
+        public void ClearLoad()
+        {
+            hasLoad = false;
+            ApplyEnd();
+        }
+
+        // 장비 자리 ------------------------------------------------------------
+
+        // 장비를 바늘에서 length(m) 안으로 모음: 자리 = length × (목표 거리 / range). length 가 0 이하면 목표 거리 그대로 (피칭 대기에서 씀)
+        public void SetGather(float length, float range)
+        {
+            gatherLength = MathUtility.NonNegative(length);
+            gatherRange = MathUtility.PositiveOr(range, 1f);
+        }
+
+        // 지금 장비가 있을 자리: 바늘에서의 거리 (m). 모으는 중이면 모은 자리
+        public float GetWantedDistance(RigAttachment attachment)
+        {
+            return GetWantedDistance(attachment.Distance);
+        }
+
+        // 지금 바늘에서의 줄 길이 (m). 물리가 없으면 목표 거리
+        public float GetCurrentDistance(RigAttachment attachment)
+        {
+            return simulation != null && attachment.Node != null ? GetLengthBelow(simulation, attachment.Node) : attachment.Distance;
+        }
+
+        // 장비를 있을 자리로 최대 step(m) 만큼 미끄러뜨림. 하나라도 움직였으면 true
+        // keepTaut: 손이 잡아 줄이 팽팽할 때. 노드도 줄을 따라 함께 옮김 (줄 길이만 옮기면 장비가 끌려가다 지나쳐 줄이 남음)
+        // 아니면 줄 길이만: 어느 쪽이 움직일지는 무게 · 부력이 정함 (물에 뜬 찌는 그대로 있고 봉돌이 오르내림)
+        public bool Slide(float step, bool keepTaut)
+        {
+            if (simulation == null || MathUtility.IsPositive(step) == false)
+                return false;
+
+            bool hasSlid = false;
+            for (int i = 0; i < attachments.Count; i++)
+            {
+                // 바늘에서의 거리가 줄어드는 쪽이 ShiftLength 의 양수 (노드가 바늘 쪽으로)
+                RigNode node = attachments[i].node;
+                float difference = GetLengthBelow(simulation, node) - GetWantedDistance(attachments[i]);
+                if (Mathf.Abs(difference) <= SlideTolerance)
+                    continue;
+
+                float amount = Mathf.Clamp(difference, -step, step);
+                float moved = keepTaut ? simulation.SlideNode(node, amount) : simulation.ShiftLength(node, amount);
+                hasSlid |= moved != 0f;
+            }
+            return hasSlid;
+        }
+
+        // 장비 사이 줄을 목표 거리 차이만큼 풂 (모아 둔 장비를 던지기 전). 미끄러짐을 기다리지 않고 바로 늘림: 비행 중 줄 길이가 바뀌면 계획한 궤적과 달라짐
+        // target 은 이 채비의 시뮬레이션이나 그 복제본. 손 노드를 뺀 뒤에 불러야 함 (Spans[k] (k ≥ 1) 가 k 번째 장비 위 · 아래 사이 줄)
+        public void SpreadAttachments(RigSimulation target)
+        {
+            if (target == null || target.Spans.Count != attachments.Count + 1)
+                return;
+
+            var spans = target.Spans;
+            for (int i = 1; i < spans.Count; i++)
+            {
+                float lower = i < attachments.Count ? attachments[i].distance : 0f;
+                float length = attachments[i - 1].distance - lower;
+                if (length > spans[i].RestLength)
+                    spans[i].SetRestLength(length);
+            }
+        }
+
+        // node 에서 줄 끝까지 줄 길이 (m)
+        public static float GetLengthBelow(RigSimulation target, RigNode node)
+        {
+            float length = 0f;
+            bool isBelow = false;
+            var spans = target.Spans;
+            for (int i = 0; i < spans.Count; i++)
+            {
+                isBelow |= spans[i].Upper == node;
+                if (isBelow)
+                    length += spans[i].RestLength;
+            }
+            return length;
+        }
+
+        // 값 적용 --------------------------------------------------------------
+
+        // 로드 값. 맞지 않으면 팁을 위치 고정 노드로 둠 (로드 휨 없음)
+        void ApplyRod()
+        {
+            isTipFixed = simulation.Rod.Configure(rod) == false;
+            if (tip.IsKinematic != isTipFixed)
+                tip.SetKinematic(isTipFixed);
+        }
+
+        // 줄 값을 모든 구간에: 가장 아래 도래 밑은 목줄, 그 위는 원줄
+        // (장비를 떼면 합친 구간 안에 다른 줄 값 조각이 남으므로 달고 뗄 때마다 다시 넣음)
+        void ApplyLines()
+        {
+            if (simulation == null || line == null)
+                return;
+
+            RigNode swivel = null;
+            for (int i = attachments.Count - 1; i >= 0 && leader != null && swivel == null; i--)
+            {
+                if (attachments[i].Kind == RigItemKind.Swivel)
+                    swivel = attachments[i].node;
+            }
+
+            LineData current = line;
+            var spans = simulation.Spans;
+            for (int i = 0; i < spans.Count; i++)
+            {
+                if (swivel != null && spans[i].Upper == swivel)
+                    current = leader;
+                spans[i].SetLine(current.Stiffness, LineAxialDamping);
+                spans[i].SetLineBody(current.Diameter, current.MaterialDensity);
+            }
+        }
+
+        void ApplyNode(RigAttachment attachment)
+        {
+            if (attachment.node == null)
+                return;
+
+            var data = (RigItemData)attachment.data;
+            attachment.node.Name = data.name;
+            attachment.node.SetMass(data.Mass);
+            attachment.node.SetShape(data.Shape);
+            attachment.node.SetMaterial(data.Material);
+            if (attachment.child != null)
+                ApplyBody(attachment.child);     // 연결 굽힘 값은 연결구가 가짐
+        }
+
+        // 줄 끝 노드 = 바늘(없으면 맨줄 끝) + 물고기
+        void ApplyEnd()
+        {
+            if (simulation == null)
+                return;
+
+            RigNode end = simulation.EndNode;
+            var data = hook?.data as RigItemData;
+            if (hook != null)
+                hook.node = end;
+
+            end.Name = data != null ? data.name : EndNodeName;
+            end.SetMass((data != null ? data.Mass : BareEndMass) + (hasLoad ? loadMass : 0f));
+            end.SetShape(hasLoad ? loadShape : data != null ? data.Shape : default);
+            end.SetMaterial(hasLoad ? loadMaterial : data != null ? data.Material : new RigMaterial(RigNode.LinePointGroundFriction));
+        }
+
+        void CreateBody(RigAttachment attachment, Vector3 direction)
+        {
+            var data = (BobberData)attachment.data;
+            var connector = (ConnectorData)attachment.parent.data;
+            attachment.body = new RigHingedBody(data.name, data.Mass, data.CenterOfMass, data.Shape, data.Material, connector.BendStiffness, connector.BendDamping);
+            if (simulation.AttachHingedBody(attachment.parent.node, attachment.body))
+                attachment.body.SetDirection(direction);
+        }
+
+        void ApplyBody(RigAttachment attachment)
+        {
+            if (attachment.body == null)
+                return;
+
+            var data = (BobberData)attachment.data;
+            var connector = (ConnectorData)attachment.parent.data;
+            attachment.body.Configure(data.Mass, data.CenterOfMass, data.Shape, data.Material, connector.BendStiffness, connector.BendDamping);
+        }
+
+        // parent 에 매달린 장비를 놓음 (없으면 그대로)
+        static void ReleaseChild(RigAttachment parent)
+        {
+            RigAttachment child = parent.child;
+            if (child == null)
+                return;
+
+            parent.child = null;
+            child.parent = null;
+            child.body = null;
+            child.isAttached = false;
+        }
+
+        // 자리 계산 ------------------------------------------------------------
+
+        // 위 이웃 장비(없으면 팁) 바로 아래 구간에 노드를 넣음. 손이 줄을 잡고 있으면 그 구간은 손 위쪽에서 끝나므로 늘 손 위에 들어감
+        // 줄 길이는 늘리지 않음: 자리가 구간 밖이면 구간 끝에 두고 Slide 가 옮김. 구간이 노드를 넣을 수 없을 만큼 짧을 때만 하한의 2배로 늘림
+        RigNode InsertNode(RigAttachment attachment, int index, float distance)
+        {
+            RigNode upper = index > 0 ? attachments[index - 1].node : tip;
+            RigSpan span = null;
+            for (int i = 0; i < simulation.Spans.Count; i++)
+            {
+                if (simulation.Spans[i].Upper == upper)
+                    span = simulation.Spans[i];
+            }
+            if (span == null)
+                return null;
+
+            if (span.RestLength < RigSpan.MinLength * 2f)
+                span.SetRestLength(RigSpan.MinLength * 2f + SlideTolerance);
+            float upperLength = GetLengthBelow(simulation, upper) - GetWantedDistance(distance);
+            return simulation.InsertNode(span, attachment.Name, BareEndMass, upperLength);
+        }
+
+        float GetWantedDistance(float distance)
+        {
+            return gatherLength > 0f ? gatherLength * Mathf.Clamp01(distance / gatherRange) : distance;
+        }
+
+        // 위 · 아래 이웃 장비의 목표 거리 사이로 자름 (줄 길이 하한만큼 떨어짐). 사이가 그보다 좁으면 가운데
+        float ClampDistance(int index, float distance)
+        {
+            float upper = index > 0 ? attachments[index - 1].distance - RigSpan.MinLength : MaxItemDistance;
+            float lower = (index + 1 < attachments.Count ? attachments[index + 1].distance : 0f) + RigSpan.MinLength;
+            return upper >= lower ? Mathf.Clamp(distance, lower, upper) : (upper + lower) * 0.5f;
+        }
+
+        // 중력 반대 방향: 새로 매단 찌의 처음 축 (중력 힘 모듈이 없으면 위)
+        Vector3 GetUpDirection()
+        {
+            var forces = simulation.Forces;
+            for (int i = 0; i < forces.Count; i++)
+            {
+                if (forces[i] is GravityForce gravity && gravity.Gravity.sqrMagnitude > 1e-6f)
+                    return -gravity.Gravity.normalized;
+            }
+            return Vector3.up;
+        }
+    }
+}

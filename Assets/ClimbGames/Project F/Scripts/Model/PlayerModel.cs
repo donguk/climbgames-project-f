@@ -8,8 +8,8 @@ namespace ClimbGames.ProjectF
     {
         private readonly int id;
         private readonly FishModel fish;    // 소유는 FishController, 여기서는 상태·UI 가 읽을 참조만 공개
-        private readonly FishingGear gear;  // 지금 쓰는 줄·릴·로드
-        private RigSetup rig = RigSetup.CreateBobberRig();   // 지금 쓰는 채비 (줄에 단 장비 조합)
+        private readonly FishingGear gear;  // 처음 달 줄·릴·로드 (지금 달린 장비는 FishingRig)
+        private readonly RigSetup rig = RigSetup.CreateBobberRig();   // 처음 달 채비 (줄에 단 장비 조합)
         private readonly FishingInput input = new FishingInput();
         private readonly LineTensionModel tension = new LineTensionModel();
 
@@ -17,7 +17,8 @@ namespace ClimbGames.ProjectF
         private ReactiveProperty<CastingType> castingType = new ReactiveProperty<CastingType>();
         private ReactiveProperty<FishingState> fishingState = new ReactiveProperty<FishingState>();
         private ReactiveProperty<float> dragKg = new ReactiveProperty<float>();     // 드랙 노브 (kg), 파이팅 중에도 바뀜
-        private float dragWarningKg = float.MaxValue;                               // 노브가 이 값 이상이면 드랙이 줄을 지켜 주지 못함
+        private ReactiveProperty<float> dragWarningKg = new ReactiveProperty<float>(float.MaxValue);  // 줄 강도 (kg): 노브가 이 값 이상이면 드랙이 줄을 지켜 주지 못함
+        private float maxDragKg;        // 노브 상한 (kg): 달린 릴의 최대 드랙
 
         public int ID => id;
         public FishModel Fish => fish;
@@ -29,50 +30,35 @@ namespace ClimbGames.ProjectF
         public ReadOnlyReactiveProperty<CastingType> CastingType => castingType;
         public ReadOnlyReactiveProperty<FishingState> FishingState => fishingState;
         public ReadOnlyReactiveProperty<float> DragKg => dragKg;
-        public float DragWarningKg => dragWarningKg;
-        public bool IsDragOverLine => dragKg.Value >= dragWarningKg;
+        public ReadOnlyReactiveProperty<float> DragWarningKg => dragWarningKg;
+        public bool IsDragOverLine => dragKg.Value >= dragWarningKg.Value;
 
         public PlayerModel(int id, FishModel fish, FishingGear gear)
         {
             this.id = id;
             this.fish = fish;
             this.gear = gear;
-            ResetDrag();
         }
 
-        // 드랙 노브를 장비 기본값으로 (줄 강도 × DefaultDragRatio, 릴 최대 드랙 이하)
-        public void ResetDrag()
-        {
-            SetDrag(gear != null ? gear.DefaultDragKg : 0f);
-        }
-
-        // 드랙 노브 (kg): 0 ~ 릴 최대 드랙
+        // 드랙 노브 (kg): 0 ~ 달린 릴의 최대 드랙
         public void SetDrag(float kg)
         {
-            if (float.IsFinite(kg) == false)
-                return;
+            if (float.IsFinite(kg))
+                dragKg.Value = Mathf.Clamp(kg, 0f, maxDragKg);
+        }
 
-            float max = gear != null ? gear.MaxDragKg : float.MaxValue;   // 장비가 없으면 릴 컴포넌트가 상한을 막음
-            dragKg.Value = Mathf.Clamp(kg, 0f, max);
+        // 달린 장비가 정하는 노브 범위: maxKg 릴 최대 드랙 (릴이 없으면 0), warningKg 줄 강도 (노브가 이 값 이상이면 경고)
+        public void SetDragRange(float maxKg, float warningKg)
+        {
+            maxDragKg = MathUtility.NonNegative(maxKg);
+            dragWarningKg.Value = MathUtility.PositiveOr(warningKg, float.MaxValue);
+            SetDrag(dragKg.Value);
         }
 
         // 노브를 steps 칸 돌림 (+: 조임, -: 풂)
         public void AdjustDrag(int steps)
         {
             SetDrag(dragKg.Value + steps * FishingPhysics.DragStepKg);
-        }
-
-        // 줄 강도 (kg): 노브가 이 값 이상이면 경고
-        public void SetDragWarning(float kg)
-        {
-            dragWarningKg = MathUtility.PositiveOr(kg, float.MaxValue);
-        }
-
-        // 채비를 바꿈: 다음에 채비를 만들 때(FishingActor.Initialize)부터 적용
-        public void SetRig(RigSetup value)
-        {
-            if (value != null)
-                rig = value;
         }
 
         public void SetLineLength(float value)
