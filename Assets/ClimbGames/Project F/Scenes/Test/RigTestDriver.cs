@@ -47,6 +47,7 @@ namespace ClimbGames.ProjectF
         private readonly List<float> jitterMaximums = new List<float>();        // 지난 창의 노드별 최대 (m)
         private readonly List<Vector3> lastLinePoints = new List<Vector3>();    // 지난 프레임 화면 줄 점
         private readonly List<Vector3> olderLinePoints = new List<Vector3>();   // 그 전 프레임 화면 줄 점
+        private readonly List<Vector3> linePoints = new List<Vector3>();        // 이번 프레임 화면 줄 점 (원줄 뒤에 목줄을 이어 붙임)
         private readonly StringBuilder builder = new StringBuilder(1024);
         private FishingGear gear;
         private RigSetup setup;
@@ -185,8 +186,8 @@ namespace ClimbGames.ProjectF
 
         void LateUpdate()
         {
-            if (rig != null && rig.IsBuilt && rig.LineView != null)
-                UpdateLineJitter(rig.LineView);
+            if (rig != null && rig.IsBuilt && (rig.Line != null || rig.Leader != null))
+                UpdateLineJitter();
         }
 
         // 채비 고르기: 0 찌 채비, 1 봉돌 채비, 2 도래 + 목줄
@@ -592,23 +593,32 @@ namespace ClimbGames.ProjectF
         // 화면 줄: 구간마다 그린 물리 줄 점 수(0 이면 포물선 · 직선), 화면 줄 길이 / 줄 길이, 끝 방향과 물리 힘 방향의 각도 차
         void AppendLineReport(RigSnapshot snapshot)
         {
-            FishingLineView view = rig.LineView;
-            if (view == null)
+            FishingLine line = rig.Line;
+            FishingLine leader = rig.Leader;
+            if (line == null && leader == null)
                 return;
 
             builder.Append("화면 줄: 갱신 ").Append(lineUpdateAverage.ToString("F3")).Append(" / ").Append(lineUpdateMaximum.ToString("F3"))
-                .Append(" ms (평균 / 최대)  점 ").Append(view.PositionCount)
+                .Append(" ms (평균 / 최대)  점 ").Append(GetPositionCount(line) + GetPositionCount(leader))
                 .Append("  점 떨림 ").Append((lineJitterAverage * 1000f).ToString("F4")).Append(" / ").Append((lineJitterMaximum * 1000f).ToString("F4"))
                 .Append(" mm (평균 / 최대)").AppendLine();
             builder.AppendLine("  구간: 줄 점 수 | 화면 줄 길이 / 줄 길이 | 끝 방향 차 위 / 아래 °");
-            for (int i = 0; i < view.SpanCount; i++)
+            for (int i = 0; i < snapshot.RestLengths.Count; i++)
             {
+                FishingLine view = leader != null && leader.HasSpan(i) ? leader : line;
+                if (view == null || view.HasSpan(i) == false)
+                    continue;
                 float restLength = i < snapshot.RestLengths.Count ? snapshot.RestLengths[i] : 0f;
                 builder.Append("  ").Append(i).Append(": ").Append(view.GetDrawnPointCount(i))
                     .Append(" | ").Append(restLength > 0f ? (view.GetDrawnLength(i) / restLength).ToString("F4") : "-")
                     .Append(" | ").Append(FormatAngle(view.GetUpperAngle(i))).Append(" / ").Append(FormatAngle(view.GetLowerAngle(i)))
                     .AppendLine();
             }
+        }
+
+        static int GetPositionCount(FishingLine view)
+        {
+            return view != null ? view.PositionCount : 0;
         }
 
         static string FormatAngle(float angle)
@@ -627,11 +637,15 @@ namespace ClimbGames.ProjectF
             lineTime = 0f;
         }
 
-        // 화면 줄 점의 떨림: 노드 떨림과 같은 방법 (앞뒤 프레임 위치의 가운데에서 벗어난 거리)을 모든 점에 대해
-        void UpdateLineJitter(FishingLineView view)
+        // 화면 줄 점의 떨림: 노드 떨림과 같은 방법 (앞뒤 프레임 위치의 가운데에서 벗어난 거리)을 모든 점에 대해 (원줄 · 목줄을 이어서)
+        void UpdateLineJitter()
         {
-            int count = view.PositionCount;
-            Vector3[] points = view.Positions;
+            linePoints.Clear();
+            float updateMilliseconds = 0f;
+            AddLinePoints(rig.Line, ref updateMilliseconds);
+            AddLinePoints(rig.Leader, ref updateMilliseconds);
+            int count = linePoints.Count;
+            List<Vector3> points = linePoints;
             if (lastLinePoints.Count != count || olderLinePoints.Count != count)
             {
                 olderLinePoints.Clear();
@@ -654,8 +668,8 @@ namespace ClimbGames.ProjectF
 
             lineSampleCount += count;
             lineFrameCount++;
-            lineUpdateSum += view.UpdateMilliseconds;
-            lineUpdatePeak = Mathf.Max(lineUpdatePeak, view.UpdateMilliseconds);
+            lineUpdateSum += updateMilliseconds;
+            lineUpdatePeak = Mathf.Max(lineUpdatePeak, updateMilliseconds);
             lineTime += Time.deltaTime;
             if (lineTime < JitterWindow || lineSampleCount == 0)
                 return;
@@ -665,6 +679,15 @@ namespace ClimbGames.ProjectF
             lineUpdateAverage = lineUpdateSum / lineFrameCount;
             lineUpdateMaximum = lineUpdatePeak;
             ResetLineJitter();
+        }
+
+        void AddLinePoints(FishingLine view, ref float updateMilliseconds)
+        {
+            if (view == null || view.SpanCount == 0)
+                return;
+            for (int i = 0; i < view.PositionCount; i++)
+                linePoints.Add(view.Positions[i]);
+            updateMilliseconds += view.UpdateMilliseconds;
         }
 
         static string GetSetupName(int index)

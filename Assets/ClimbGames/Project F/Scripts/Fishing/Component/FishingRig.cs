@@ -8,7 +8,7 @@ namespace ClimbGames.ProjectF
     // 2. 입력 수집 (FixedUpdate): 로드 자세를 로드 모델에 넘김. 릴 명령은 밖에서 SetReeling · SetDrag 로 넣음.
     //    로드·손 자세는 LateUpdate 마다 시각과 함께 기록하고, 스텝은 그 기록에서 스텝 시각의 값을 추정해 받음 (캐릭터는 프레임마다 움직임)
     // 3. 스텝: 고정 간격으로 한 번 풀고 결과를 스냅샷으로 찍음 (지난 것과 이번 것 두 개를 가짐)
-    // 4. 배포 (LateUpdate): 두 스냅샷 사이를 프레임 시간에 맞춰 보간한 위치를 로드 휨, 장비 모델, 화면 줄(FishingLineView)에 줌
+    // 4. 배포 (LateUpdate): 두 스냅샷 사이를 프레임 시간에 맞춰 보간한 위치를 로드 휨, 장비 모델, 화면 줄(원줄 · 목줄 FishingLine, 자기 구간을 그림)에 줌
     // 낚시 동작(손으로 잡기, 장비 위치 조절, 던지기, 착수 사건, 물고기)은 FishingRig.Handling.cs
     // 실행 순서: 낚시 상태 머신(캐릭터 이동, 릴 입력) 뒤에 스텝하고, 물고기(HookedFish)는 그 결과를 읽음
     [DefaultExecutionOrder(100)]
@@ -17,9 +17,6 @@ namespace ClimbGames.ProjectF
         private const float CarryBlendTime = 0.2f;      // 매달리기 시작할 때 carryWeight 를 0 → 1 로 올리는 시간 (초)
         private const float MaxCarryDistance = 0.5f;    // 화면에서 노드에 더하는 그립 이동의 상한 (m): 걷기·뛰기의 보간 지연분(0.1 ~ 0.2m)보다 넉넉히
         private const float PoseJumpAngle = 45f;        // 한 프레임에 로드가 이보다 크게 돌면(도) 순간 이동으로 보고 스텝 시각 자세를 내다보지 않음
-
-        [Tooltip("화면 줄 (없으면 그리지 않음)")]
-        [SerializeField] private FishingLineView lineView;
 
         [Header("Gizmos")]
         [Tooltip("채비 물리 노드 · 줄 점 · 구간을 그림 (마지막 물리 스텝 위치라 움직일 때 화면보다 최대 한 스텝(0.02초) 늦음). 게임 뷰는 Gizmos 버튼을 켜야 보임")]
@@ -36,6 +33,11 @@ namespace ClimbGames.ProjectF
         private readonly List<float> renderRestLengths = new List<float>();     // 이번 프레임에 보간한 구간 줄 길이
         private readonly List<Vector3> renderPointPositions = new List<Vector3>();  // 이번 프레임에 보간한 줄 점 위치 (current.PointStarts · PointCounts 배치)
         private readonly List<Vector3> interpolatedPositions = new List<Vector3>(); // 보정 전 보간 노드 위치 (줄 점에 노드 보정을 나눠 줄 때)
+        private readonly List<Vector3> lineUpperEnds = new List<Vector3>();     // 구간 순서, 화면 줄 위 끝 (위 장비의 바늘 쪽 고리, 없으면 노드)
+        private readonly List<Vector3> lineLowerEnds = new List<Vector3>();     // 구간 순서, 화면 줄 아래 끝 (아래 장비의 로드 쪽 고리, 없으면 노드)
+        private readonly List<int> lineBreakNodes = new List<int>();            // 화면 줄을 끊는 노드 (로드 쪽 · 바늘 쪽 고리가 다른 장비)
+        private int leaderSpan;                                                 // 목줄이 그리는 첫 구간 (가장 아래 도래 아래 구간, 목줄이나 도래가 없으면 구간 수)
+        private readonly List<Vector3> guidePoints = new List<Vector3>();       // 로드 안 화면 줄 점 (릴 롤러 → 가이드 → 로드 끝)
 
         private RaycastFishingEnvironment environment;
         private RigSnapshot previous = new RigSnapshot();
@@ -52,6 +54,8 @@ namespace ClimbGames.ProjectF
         private TimedSample anchorSample = new TimedSample(0f);
         private TimedRotation rodRotationSample = new TimedRotation(PoseJumpAngle);
         private float tipGap;
+        private float reelRetrieved;            // 지난 LateUpdate 뒤 스텝마다 감은 길이 합 (m, 릴 회전 화면용)
+        private float reelReleased;             // 지난 LateUpdate 뒤 드랙으로 풀린 길이 합 (m)
         private float stepMilliseconds;
         private int stepCount;
 
@@ -60,7 +64,6 @@ namespace ClimbGames.ProjectF
         public RigSimulation Simulation => tackle.Simulation;
         public ReelModel ReelModel => Simulation?.Reel;
         public RodModel RodModel => Simulation?.Rod;
-        public FishingLineView LineView => lineView;
         // 바람·물살 값을 넣는 곳
         public RaycastFishingEnvironment Environment => environment ??= new RaycastFishingEnvironment();
         // 가장 최근 스텝의 결과
@@ -131,6 +134,10 @@ namespace ClimbGames.ProjectF
 
             (previous, current) = (current, previous);
             current.Capture(Simulation);
+            // 릴 회전(화면)에 넘길 길이: 감은 길이, 드랙으로 풀린 길이 (캐스팅의 프리스풀은 베일이 열려 아무것도 돌지 않음)
+            reelRetrieved += current.RetrievedLength;
+            if (Simulation.Reel != null && Simulation.Reel.Mode == ReelMode.Drag)
+                reelReleased += current.ReleasedLength;
             tipLocalPrevious = tipLocalCurrent;
             tipLocalCurrent = ToRodLocal(tackle.Tip.Position, grip, rodRotation);
             gripPrevious = gripCurrent;
@@ -152,8 +159,51 @@ namespace ClimbGames.ProjectF
             tipGap = poleTip != null ? Vector3.Distance(poleTip.position, renderPositions[0]) : 0f;
 
             ApplyItems(Time.deltaTime);
-            if (lineView != null)
-                lineView.Apply(renderPositions, renderRestLengths, current, poleTip, Environment, renderPointPositions);
+            UpdateReel();
+            if (line != null || leader != null)
+            {
+                UpdateLineEnds();
+                if (line != null)
+                {
+                    line.Apply(renderPositions, renderRestLengths, current, poleTip, Environment, renderPointPositions, lineUpperEnds, lineLowerEnds);
+                    UpdateGuidePoints(poleTip);
+                    line.ApplyGuides(guidePoints);
+                }
+                if (leader != null)
+                    leader.Apply(renderPositions, renderRestLengths, current, poleTip, Environment, renderPointPositions, lineUpperEnds, lineLowerEnds);
+            }
+        }
+
+        // 릴 모델을 릴시트에 놓고(롤러 점이 이번 프레임 위치가 되게) 모은 길이만큼 돌림
+        void UpdateReel()
+        {
+            if (reel != null)
+            {
+                reel.FollowSeat();
+                reel.Spin(reelRetrieved, reelReleased);
+            }
+            reelRetrieved = 0f;
+            reelReleased = 0f;
+        }
+
+        // 로드 안 줄의 점: 릴 롤러 → 로드 가이드 (손잡이 → 끝) → 로드 끝 (바깥 줄 첫 점). 로드나 줄이 없으면 비움 (숨김)
+        void UpdateGuidePoints(Transform poleTip)
+        {
+            guidePoints.Clear();
+            if (rod == null || line == null || poleTip == null)
+                return;
+
+            Transform exit = reel != null ? reel.LineExit : null;
+            if (exit != null && exit.position.IsFinite())
+                guidePoints.Add(exit.position);
+
+            IReadOnlyList<Transform> guides = rod.LineGuides;
+            for (int i = 0; i < guides.Count; i++)
+            {
+                if (guides[i] != null && guides[i].position.IsFinite())
+                    guidePoints.Add(guides[i].position);
+            }
+            guidePoints.Add(poleTip.position);
         }
 
         void OnDisable()
@@ -240,8 +290,10 @@ namespace ClimbGames.ProjectF
                 if (equipments[i] is FishingLineItem item)
                     SetItemActive(item, false);
             }
-            if (lineView != null)
-                lineView.Clear();
+            if (line != null)
+                line.Clear();
+            if (leader != null)
+                leader.Clear();
             if (rod != null && Bender != null)
                 Bender.ResetBend();
         }
@@ -261,15 +313,29 @@ namespace ClimbGames.ProjectF
             current.Capture(Simulation);
             gripPrevious = gripCurrent;
 
+            int spanCount = Simulation.Spans.Count;
             nodeItems.Clear();
+            lineBreakNodes.Clear();
+            leaderSpan = spanCount;
             for (int i = 0; i < equipments.Count; i++)
             {
                 if (equipments[i] is FishingLineItem item)
-                    nodeItems.Add((item, IndexOfNode(item.Attachment.Node)));
+                {
+                    int node = IndexOfNode(item.Attachment.Node);
+                    nodeItems.Add((item, node));
+                    if (item.SplitsLine && node > 0 && lineBreakNodes.Contains(node) == false)
+                        lineBreakNodes.Add(node);
+                    // 목줄은 가장 아래 도래 아래 구간부터 (물리의 RigTackle.ApplyLines 와 같은 규칙)
+                    if (leader != null && item is FishingItem swivel && swivel.Data.kind == RigItemKind.Swivel && node >= 1 && node < spanCount)
+                        leaderSpan = leaderSpan == spanCount ? node : Mathf.Max(leaderSpan, node);
+                }
             }
 
-            if (lineView != null)
-                lineView.Build(Simulation.Spans);
+            // 줄마다 자기 구간: 원줄은 팁 ~ 목줄 앞, 목줄은 그 뒤 ~ 바늘 (도래가 없으면 목줄은 그리지 않음)
+            if (line != null)
+                line.Build(Simulation.Spans, lineBreakNodes, 0, leaderSpan);
+            if (leader != null)
+                leader.Build(Simulation.Spans, lineBreakNodes, leaderSpan, spanCount - leaderSpan);
         }
 
         // 로드 기준 위치: 그립에서 본 위치를 로드 회전의 역으로 돌린 것
@@ -476,6 +542,32 @@ namespace ClimbGames.ProjectF
                 Vector3 toLower = node + 1 < renderPositions.Count ? renderPositions[node + 1] - position : Vector3.zero;
                 Vector3 bodyAxis = node < renderHingedDirections.Count ? renderHingedDirections[node] : Vector3.zero;
                 item.Follow(position, toUpper, toLower, bodyAxis, deltaTime);
+            }
+        }
+
+        // 구간마다 화면 줄 양 끝: 노드 위치, 장비에 고리가 있으면 그 고리 (ApplyItems 로 모델을 놓은 뒤라 이번 프레임 위치)
+        // 위 끝은 위 장비의 바늘 쪽 고리(lowerTie), 아래 끝은 아래 장비의 로드 쪽 고리(upperTie). 물리 노드는 그대로
+        void UpdateLineEnds()
+        {
+            int spanCount = Mathf.Max(0, renderPositions.Count - 1);
+            lineUpperEnds.Clear();
+            lineLowerEnds.Clear();
+            for (int i = 0; i < spanCount; i++)
+            {
+                lineUpperEnds.Add(renderPositions[i]);
+                lineLowerEnds.Add(renderPositions[i + 1]);
+            }
+
+            for (int i = 0; i < nodeItems.Count; i++)
+            {
+                (FishingLineItem item, int node) = nodeItems[i];
+                if (item == null || node < 1 || node > spanCount)
+                    continue;
+
+                if (item.LowerTie != null && node < spanCount && item.LowerTie.position.IsFinite())
+                    lineUpperEnds[node] = item.LowerTie.position;
+                if (item.UpperTie != null && item.UpperTie.position.IsFinite())
+                    lineLowerEnds[node - 1] = item.UpperTie.position;
             }
         }
 

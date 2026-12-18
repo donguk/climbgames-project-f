@@ -22,16 +22,17 @@ namespace ClimbGames.ProjectF
         {
             prefab = "FishingLine";
 
-            // 1 번은 목줄로 쓰는 가는 플로로카본 (임시)
+            // 1 번은 목줄로 쓰는 가는 플로로카본 (임시). 화면 색: 투명한 플로로를 옅은 회청색으로
             if (lineId == 1)
             {
                 id = 1;
-                data = new LineData { name = "플로로 2kg", material = FishingLineMaterial.Fluoro, breakKg = 2f, stretchPercent = 20f, diameterMm = 0.2f, breakTime = 1.5f };
+                data = new LineData { name = "플로로 2kg", material = FishingLineMaterial.Fluoro, breakKg = 2f, stretchPercent = 20f, diameterMm = 0.2f, breakTime = 1.5f, color = new Color(0.78f, 0.85f, 0.9f, 1f) };
                 return;
             }
 
+            // 0 번 원줄: 화면 색은 찌낚시 원줄에 흔한 형광 노랑
             id = 0;
-            data = new LineData { name = "나일론 4kg", material = FishingLineMaterial.Mono, breakKg = 4f, stretchPercent = 25f, diameterMm = 0.28f, breakTime = 1.5f };
+            data = new LineData { name = "나일론 4kg", material = FishingLineMaterial.Mono, breakKg = 4f, stretchPercent = 25f, diameterMm = 0.28f, breakTime = 1.5f, color = new Color(1f, 0.85f, 0.15f, 1f) };
         }
     }
 

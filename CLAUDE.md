@@ -48,6 +48,8 @@ Docs/
 ├── Design/                         # 설계 문서 (rig-physics.md: 채비 물리 참고 문서, rig-architecture.md: 채비 시스템 클래스 관계 · 업데이트 순서)
 ├── WorkLog/                        # 작업별 기록 (YYYY-MM-DD-<주제>.md)
 └── Backlog.md                      # 빠지거나 미룬 할 일 목록
+Art/
+└── Blender/                        # 모델 원본 (FishingGear.blend: 로드 · 릴 · 찌 · 도래 · 봉돌 · 바늘, FBX 로 내보내 Sources/Models/Fishing 에 둠)
 Assets/
 └── ClimbGames/                     
     └── Project F/                  

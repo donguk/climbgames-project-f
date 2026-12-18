@@ -4,13 +4,25 @@ namespace ClimbGames.ProjectF
 {
     // 채비 물리의 노드를 따라가는 장비: 모델을 보간한 노드 위치 · 줄 방향에 맞춤. FishingRig 가 LateUpdate 에 부름
     // - 모델 원점이 줄에 묶이는 점, 위쪽(+Y)이 로드 쪽 줄. 원점이 다른 모델은 프리팹 안의 자식으로 넣고 자식 위치를 옮김
+    // - 화면 줄이 묶이는 점이 노드와 다르면(도래의 위 · 아래 고리) upperTie · lowerTie 로 둠. 물리 노드는 그대로
     // - 회전은 위쪽 줄 방향과 아래쪽 줄 반대 방향의 평균을 따라감. 회전 속도에 상한을 둠 (줄 방향이 갑자기 바뀌어도 모델이 튀지 않게)
     // Rigidbody·조인트를 쓰지 않음
     public abstract class RigNodeView : FishingEquipment
     {
         private const float MaxTurnSpeed = 3600f;   // 회전 속도 상한 (deg/s): 손에 매달린 짧은 줄 끝 바늘이 크게 흔들릴 때 1400 까지 돎
 
+        [Header("Line Ties")]
+        [Tooltip("로드 쪽 줄이 묶이는 점 (화면 줄만). 비우면 노드 위치")]
+        [SerializeField] private Transform upperTie;
+        [Tooltip("바늘 쪽 줄이 묶이는 점 (화면 줄만). 비우면 노드 위치. 로드 쪽 점과 다르면 화면 줄이 이 장비에서 끊겨 두 가닥으로 그려짐 (도래)")]
+        [SerializeField] private Transform lowerTie;
+
         private bool hasPose;
+
+        public Transform UpperTie => upperTie;
+        public Transform LowerTie => lowerTie;
+        // 로드 쪽 줄과 바늘 쪽 줄이 다른 점에 묶여, 화면 줄을 이 장비에서 끊음
+        public bool SplitsLine => upperTie != null && lowerTie != null && upperTie != lowerTie;
 
         // 다음 Follow 에서 회전 속도 상한 없이 바로 맞춤 (처음 놓을 때, 순간 이동)
         internal void Snap()

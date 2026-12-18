@@ -104,6 +104,8 @@ namespace ClimbGames.ProjectF
         [Range(0.01f, 5f)] public float diameterMm = 0.28f;
         [Tooltip("끊김 한계를 넘은 채 버티는 시간 (초)")]
         [Range(0.1f, 10f)] public float breakTime = 1.5f;
+        [Tooltip("화면 줄 색 (물리에 쓰지 않음)")]
+        public Color color = new Color(0.95f, 0.95f, 0.95f, 1f);
 
         public float BreakKg => MathUtility.ClampFinite(breakKg, 0.1f, 100f, 4f);
         public float BreakForce => BreakKg * FishingPhysics.KgToNewton;
