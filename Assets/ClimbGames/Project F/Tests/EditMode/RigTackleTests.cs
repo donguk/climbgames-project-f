@@ -132,13 +132,13 @@ namespace ClimbGames.ProjectF.Tests
             check(CreateSwivel(), 0.000300000014f, 0.00300000003f, 3.52941179E-08f);
             check(CreateHook(), 5.00000024E-05f, 0.00500000035f, 6.36942721E-09f);
             check(new ConnectorData(), 0.000100000005f, 0.00200000009f, 8.33333402E-08f);
-            check(new ConnectorData("스냅 도래", 0.15f, 3f, 7850f, 0f, 0.2f), 0.000150000007f, 0.00300000003f, 1.91082812E-08f);
+            check(new ConnectorData("스냅 도래", 0.15f, 3f, 7850f), 0.000150000007f, 0.00300000003f, 1.91082812E-08f);
 
-            var connector = new ConnectorData();
-            AssertValue(0.000200000009f, connector.BendStiffness, "굽힘 강성");
-            AssertValue(0.00100000005f, connector.BendDamping, "굽힘 감쇠");
+            Assert.AreEqual(0f, new ConnectorData().LinkLength, "찌고무는 찌를 바로 묾");
 
             var bobber = new BobberData();
+            AssertValue(0.000200000009f, bobber.BendStiffness, "굽힘 강성");
+            AssertValue(0.00100000005f, bobber.BendDamping, "굽힘 감쇠");
             AssertValue(0.00800000038f, bobber.Mass, "찌 질량");
             AssertValue(0.145000011f, bobber.CenterOfMass, "찌 무게중심");
             AssertValue(0.238000005f, bobber.Shape.Length, "찌 길이");
@@ -159,7 +159,7 @@ namespace ClimbGames.ProjectF.Tests
                 var item = new RigItemData(RigItemKind.Sinker, "", value, value, value);
                 Assert.IsTrue(MathUtility.IsPositive(item.Mass) && MathUtility.IsPositive(item.Shape.Volume) && MathUtility.IsPositive(item.Shape.Diameter), $"장비 {value}");
 
-                var bobber = new BobberData { massG = value, buoyancyG = value, lengthMm = value, bodyStartMm = value, heightMm = value, diameterMm = value, centerOfMassMm = value, surfaceDamping = value };
+                var bobber = new BobberData { massG = value, buoyancyG = value, lengthMm = value, bodyStartMm = value, heightMm = value, diameterMm = value, centerOfMassMm = value, surfaceDamping = value, bendStiffness = value, bendDamping = value };
                 RigShape shape = bobber.Shape;
                 Assert.IsTrue(MathUtility.IsPositive(bobber.Mass) && MathUtility.IsPositive(shape.Volume) && bobber.CenterOfMass <= shape.Length, $"찌 {value}");
                 Assert.IsTrue(shape.BodyStart >= 0f && shape.BodyStart + shape.BodyLength <= shape.Length + 1e-6f, $"찌 몸통 {value}");
@@ -495,6 +495,27 @@ namespace ClimbGames.ProjectF.Tests
             Assert.AreEqual(RigTackle.BareEndMass, tackle.EndNode.Mass, 1e-8f, "맨줄 끝");
         }
 
+        // 고무 막대찌 (게임의 찌 모델 크기, 꼬리 = 찌고무 위 끝): 꼬리 튜브의 굽힘 강성이 비스듬한 줄 쪽으로 당겨도 물 위에 섬
+        [Test]
+        public void RubberFloat_StandsOnWater()
+        {
+            RigTackle tackle = CreateBare();
+            var data = new BobberData { bendStiffness = 0.5f, bendDamping = 0.5f };
+            data.SetModelShape(0.283f, 0.075f, 0.095f, 0.02f, 0.108f);
+            RigAttachment bobber = tackle.AttachBobber(data, tackle.Attach(new ConnectorData("찌고무", 0.2f, 4f, 1200f), 1.5f));
+            tackle.Attach(CreateSinker(), 0.3f);
+            tackle.Attach(CreateHook(), 0f);
+            Build(tackle, 5f);
+            Run(tackle, 15f);
+
+            float tilt = Vector3.Angle(bobber.HingedBody.Direction, Vector3.up);
+            Debug.Log($"[RigTackle] 고무 막대찌 기울기 {tilt:F2}°, 꼬리 {bobber.Node.Position.y:F3} m");
+            Assert.AreEqual(0, tackle.Simulation.InvalidCount);
+            Assert.IsTrue(bobber.HingedBody.IsInWater, "물에 뜸");
+            Assert.Less(tilt, 6f, "물 위에 섬");
+            Assert.AreEqual(-0.12f, bobber.Node.Position.y, 0.015f, "꼬리는 몸통 아래 막대 + 잠긴 몸통만큼 물속");
+        }
+
         [Test]
         public void SetData_ChangesPhysicsInPlace()
         {
@@ -507,14 +528,24 @@ namespace ClimbGames.ProjectF.Tests
             RigHingedBody body = bobber.HingedBody;
             Vector3 tail = body.Tail;
             Vector3 axis = body.Direction;
-            Assert.IsTrue(tackle.SetData(bobber, new BobberData { massG = 12f, centerOfMassMm = 100f, lengthMm = 300f }));
+            Assert.IsTrue(tackle.SetData(bobber, new BobberData { massG = 12f, centerOfMassMm = 100f, lengthMm = 300f, bendStiffness = 5f }));
             Assert.AreSame(body, bobber.HingedBody);
             Assert.Less(Vector3.Distance(tail, body.Tail), 1e-5f, "꼬리 자리는 그대로");
             Assert.Less(Vector3.Distance(axis, body.Direction), 1e-6f, "축은 그대로");
             Assert.AreEqual(0.012f, body.Mass, 1e-6f);
 
-            Assert.IsTrue(tackle.SetData(bobber.Parent, new ConnectorData { bendStiffness = 5f }));
-            Assert.AreEqual(0.005f, body.BendStiffness, 1e-6f, "연결구의 굽힘 강성은 찌에 적용");
+            Assert.AreEqual(0.005f, body.BendStiffness, 1e-6f, "굽힘 강성은 찌 값");
+
+            // 찌홀더로 바꾸면 스냅 길이만큼 막대가 아래로 이어짐: 몸통 · 무게중심이 줄에서 그만큼 멀어짐. 굽힘 값은 그대로
+            Assert.IsTrue(tackle.SetData(bobber.Parent, new ConnectorData { linkLengthMm = 20f }));
+            Assert.AreSame(body, bobber.HingedBody);
+            Assert.AreEqual(0.32f, body.Shape.Length, 1e-5f, "길이");
+            Assert.AreEqual(0.136f, body.Shape.BodyStart, 1e-5f, "몸통 시작");
+            Assert.AreEqual(0.059f, body.Shape.BodyLength, 1e-5f, "몸통 길이는 그대로");
+            Assert.AreEqual(0.12f, body.CenterOfMass, 1e-5f, "무게중심");
+            Assert.AreEqual(0.005f, body.BendStiffness, 1e-6f, "굽힘 강성은 연결구와 상관없음");
+            Assert.IsTrue(tackle.SetData(bobber.Parent, new ConnectorData()));
+            Assert.AreEqual(0.3f, body.Shape.Length, 1e-5f, "찌고무로 되돌리면 찌 길이");
             Assert.IsFalse(tackle.SetData(bobber, new ConnectorData()), "종류가 다른 데이터");
 
             // 봉돌을 무겁게: 봉돌 위 구간 장력이 그만큼 늘어남

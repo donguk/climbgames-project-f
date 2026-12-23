@@ -10,6 +10,7 @@ namespace ClimbGames.ProjectF
     {
         public const float MinMass = 1e-6f;     // 질량 하한 (kg)
         public const float LinePointGroundFriction = 0.5f;  // 줄 점의 지면 마찰 계수 (나일론 줄과 흙·풀, 약 0.4 ~ 0.6)
+        public const float MaxSlideFriction = 2f;   // 줄 구멍 마찰 계수 상한 (꺾임 180° 에서 e^{μπ} ≈ 535 배: 사실상 잠김)
 
         private string name;                    // 진단용 이름
         private float mass;                     // 몸체 질량 (kg)
@@ -17,6 +18,8 @@ namespace ClimbGames.ProjectF
         private RigShape shape;                 // 몸체 모양 (저항·부력·지면 접촉, 축은 늘 위)
         private RigMaterial material;           // 지면 마찰 · 수면 감쇠
         private bool isLinePoint;               // 줄 점: 몸체 질량 0, 질량은 붙은 줄 조각의 줄 질량뿐 (RigSimulation 이 넣고 뺌)
+        private bool isSliding;                 // 줄이 이 노드를 지나 미끄러짐 (구멍찌 · 수중찌): RigSlider 가 양쪽 줄 길이를 옮김
+        private float slideFriction;            // 줄과 구멍의 마찰 계수 (캡스턴 식의 μ)
 
         internal double3 position;
         internal double3 velocity;
@@ -49,8 +52,24 @@ namespace ClimbGames.ProjectF
         internal double geometricStiffness;     // 팽팽한 구간들이 옆 방향으로 붙잡는 세기 합 (N/m) = Σ 장력 / 구간 거리
         internal double3 referenceVelocity;     // 이웃 노드 속도의 가중 평균 (m/s)
         internal double addedMass;              // 빠른 노드 감쇠가 더한 풀이 질량 (kg)
-        internal double3x3 solveInverse;        // 풀이에 쓰는 역질량 = (질량 + addedMass + dt × 저항 계수)⁻¹, 고정 노드는 0
-        internal double solveMassRatio = 1.0;   // 실제 질량 / (질량 + addedMass) (1 이면 감쇠 없음)
+        internal double3x3 sideStiffness;       // 미끄러지는 노드에 붙은 구간이 줄에 수직인 방향으로 붙잡는 세기 합 (N/m, 구간마다 k·(I − n nᵀ))
+        internal double3 sideVelocity;          // sideStiffness 를 상대 노드 속도에 곱해 쌓은 값 (N/s)
+        internal double3 sideMomentum;          // 수직 방향 감쇠가 예측에 더하는 운동량 (kg·m/s)
+        internal double3x3 solveInverse;        // 풀이에 쓰는 역질량 = (질량 + 감쇠가 더한 질량 + dt × 저항 계수)⁻¹, 고정 노드는 0
+        internal double solveMassRatio = 1.0;   // 실제 질량 / (질량 + 감쇠가 더한 질량) (1 이면 감쇠 없음)
+        // 위 줄이 닿는 점 (줄이 몸통을 지나는 찌: 위 구멍). 없으면 위 줄도 노드 자리에 닿음
+        // 위 구간의 아래 끝은 노드 위치 대신 UpperLinePoint 를 씀. 값은 붙은 경첩 몸체에서 RigHingedSolver 가 정함
+        internal bool hasLineHole;
+        internal double3 holeOffset;            // 노드(아래 구멍) → 위 구멍 (m)
+        internal double3 holeStart;             // 서브스텝 시작의 위 구멍 위치
+        internal double3 holeVelocity;          // 위 구멍 속도 (m/s)
+        internal double3 holeForce;             // 이번 서브스텝에 위 줄이 위 구멍에 준 힘 (N)
+        internal double3 holeImpulse;           // 줄을 푸는 동안 위 구멍에 쌓인 위치 충격 (kg·m)
+        internal double3x3 holeInverse;         // 위 구멍의 풀이 역질량
+        internal double3x3 holeCross;           // 위 구멍에 준 충격이 노드를 옮기는 양 (전치하면 노드에 준 충격이 위 구멍을 옮기는 양)
+        internal double holeLength;             // 몸통 안에 있는 줄 길이 (m): 위 구간에서 뺀 만큼 (RigSimulation.UpdateLineHoles)
+        internal double slidLength;             // 이번 스텝에 줄이 미끄러진 길이 합 (m, 노드가 바늘 쪽으로 가면 양수: RigSlider)
+        internal RigLineMark stopMark;          // 이 노드의 위 멈춤 (찌멈춤). 표시가 바늘 쪽으로 옮겨져 노드 아래로 와도 이 표시가 노드를 밂 (RigSlider 가 정함, 없으면 null)
 
         // 이름 (줄 끝 노드는 달린 바늘 이름을 따름: RigTackle)
         public string Name { get => name; internal set => name = value; }
@@ -63,6 +82,21 @@ namespace ClimbGames.ProjectF
         public bool IsKinematic => isKinematic;
         // 줄 점 (장비가 아니라 구간 안의 줄): RigSimulation.Bodies 에만 있고 Nodes 에는 없음
         public bool IsLinePoint => isLinePoint;
+        // 줄이 이 노드를 지나 미끄러짐 (자리는 장력 · 마찰이 정함)
+        public bool IsSliding => isSliding;
+        // 줄과 구멍의 마찰 계수 (0 이면 마찰 없음)
+        public float SlideFriction => slideFriction;
+        // 지난 스텝에 줄이 미끄러진 길이 (m): 노드가 줄을 따라 바늘 쪽으로 가면 양수
+        public float SlidLength => (float)slidLength;
+        // 이 노드의 몸통 안에 있는 줄 길이 (m, 줄이 몸통을 지나는 찌가 아니면 0): 위 구간과 아래 구간 줄 길이에 들어 있지 않음
+        public float HoleLength => (float)holeLength;
+        // 위 구간의 아래 끝: 위치 · 서브스텝 시작 위치 · 속도 · 풀이 역질량
+        internal double3 UpperLinePoint => hasLineHole ? position + holeOffset : position;
+        internal double3 UpperLineStart => hasLineHole ? holeStart : stepStart;
+        internal double3 UpperLineVelocity => hasLineHole ? holeVelocity : velocity;
+        internal double3x3 UpperLineInverse => hasLineHole ? holeInverse : solveInverse;
+        // 위 구간의 아래 끝에 준 충격이 노드를 옮기는 양
+        internal double3x3 UpperLineCross => hasLineHole ? holeCross : solveInverse;
         internal double MassValue => mass + lineMass;
         public float InverseMass => isKinematic ? 0f : (float)(1.0 / (mass + lineMass));
         public RigShape Shape => shape;
@@ -129,6 +163,13 @@ namespace ClimbGames.ProjectF
             kinematicTarget = position;
         }
 
+        // 미끄러짐과 마찰 계수 (0 ~ MaxSlideFriction, 유한하지 않으면 0). 줄 점은 미끄러지지 않음
+        public void SetSliding(bool value, float friction)
+        {
+            isSliding = value && isLinePoint == false;
+            slideFriction = Mathf.Clamp(MathUtility.OrDefault(friction, 0f), 0f, MaxSlideFriction);
+        }
+
         public void SetShape(RigShape value)
         {
             shape = value;
@@ -160,6 +201,15 @@ namespace ClimbGames.ProjectF
                 force += value;
         }
 
+        // 위 줄이 주는 힘: 줄이 몸통을 지나면 위 구멍에 (RigHingedSolver 가 몸체 힘 · 토크로 넣음), 아니면 노드에
+        internal void AddUpperLineForce(double3 value)
+        {
+            if (hasLineHole == false)
+                AddForce(value);
+            else if (RigMath.IsFinite(value))
+                holeForce += value;
+        }
+
         internal void AddDrag(double coefficient, double3 fluidVelocity)
         {
             if ((coefficient > 0.0) == false || double.IsInfinity(coefficient) || RigMath.IsFinite(fluidVelocity) == false)
@@ -189,15 +239,20 @@ namespace ClimbGames.ProjectF
         internal void ClearForce()
         {
             force = double3.zero;
+            holeForce = double3.zero;
             drag = default;
             dragForce = double3.zero;
         }
 
+        // stopMark 는 복사하지 않음: RigSimulation.Clone 이 복제한 표시로 이음
         internal RigNode Clone()
         {
             var clone = new RigNode(name, mass, position, isKinematic);
             clone.mass = mass;
             clone.isLinePoint = isLinePoint;
+            clone.isSliding = isSliding;
+            clone.slideFriction = slideFriction;
+            clone.slidLength = slidLength;
             clone.shape = shape;
             clone.material = material;
             clone.velocity = velocity;
@@ -222,8 +277,16 @@ namespace ClimbGames.ProjectF
             clone.geometricStiffness = geometricStiffness;
             clone.referenceVelocity = referenceVelocity;
             clone.addedMass = addedMass;
+            clone.sideStiffness = sideStiffness;
+            clone.sideVelocity = sideVelocity;
+            clone.sideMomentum = sideMomentum;
             clone.solveInverse = solveInverse;
             clone.solveMassRatio = solveMassRatio;
+            clone.hasLineHole = hasLineHole;
+            clone.holeOffset = holeOffset;
+            clone.holeStart = holeStart;
+            clone.holeVelocity = holeVelocity;
+            clone.holeLength = holeLength;
             return clone;
         }
     }

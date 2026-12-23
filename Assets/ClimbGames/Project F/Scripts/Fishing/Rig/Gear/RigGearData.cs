@@ -27,6 +27,8 @@ namespace ClimbGames.ProjectF
         Swivel,
         Bobber,
         Connector,  // 찌 연결구: 찌가 매달림
+        Stopper,    // 찌멈춤 (면사매듭 + 반달구슬): 노드가 아니라 줄 위 표시 (RigLineMark)
+        UnderwaterFloat,    // 수중찌: 줄이 지나 미끄러지는 가라앉는 찌 (반유동 · 전유동)
     }
 
     // 장비 하나의 데이터: 사람이 읽는 값(g, mm, kg)을 필드로, 물리 값(kg, m, N)을 프로퍼티로 가짐
@@ -135,9 +137,15 @@ namespace ClimbGames.ProjectF
         [Range(0f, 100f)] public float diameterMm;
         [Tooltip("재질 밀도 (kg/m³): 납 11340, 황동 8500, 강철 7850, 고무 1200")]
         [Range(1f, 30000f)] public float density = 11340f;
+        [Tooltip("줄이 이 장비의 구멍을 지나 미끄러짐 (구멍찌 연결 · 수중찌 · 유동 봉돌). 거리는 처음 놓는 자리일 뿐, 그 뒤 자리는 장력 · 마찰 · 찌멈춤이 정함")]
+        public bool isSliding;
+        [Tooltip("줄과 구멍의 마찰 계수: 나일론 ↔ 플라스틱 약 0.2 (꺾인 줄에서만 버팀: 센 쪽 ≤ e^(μθ) × 약한 쪽)")]
+        [Range(0f, 2f)] public float slideFriction = 0.2f;
 
         // 질량 (kg)
         public float Mass => MathUtility.ClampFinite(massG, 0.001f, 1000f, 1f) * 0.001f;
+        // 줄 구멍 마찰 계수
+        public float SlideFriction => MathUtility.ClampFinite(slideFriction, 0f, RigNode.MaxSlideFriction, 0.2f);
         public RigMaterial Material => new RigMaterial(GroundFriction);
         public RigShape Shape
         {
@@ -164,33 +172,55 @@ namespace ClimbGames.ProjectF
             this.diameterMm = diameterMm;
             this.density = density;
         }
+
+        // 줄을 따라 미끄러지게 함 (마찰 계수 friction)
+        public RigItemData WithSliding(float friction)
+        {
+            isSliding = true;
+            slideFriction = friction;
+            return this;
+        }
     }
 
-    // 찌 연결구: 줄 위에 달려 찌를 매다는 부품 (찌고무, 스냅 도래)
-    // 굽힘 강성은 찌를 줄 방향으로 되돌리는 회전 스프링: 고무에 꽂는 꼬리찌는 있고, 고리로 거는 고리찌는 0 (자유 진자)
-    // 굽힘 감쇠는 찌와 줄 사이 회전을 줄이는 내부 마찰: 고무는 크고, 고리는 축 마찰 정도로 작음
+    // 찌 연결구에서 줄이 지나는 곳
+    public enum ConnectorLinePath
+    {
+        Tail,           // 꼬리 한 점: 찌고무 · 고리 (줄이 찌 몸통에 닿지 않음)
+        ThroughBody,    // 몸통 통과: 위 구멍(머리)으로 들어와 아래 구멍(꼬리)으로 나감 (구멍찌). 미끄러지는 연결구에서만
+    }
+
+    // 찌 연결구: 줄 위에 달려 찌를 매다는 부품 (찌고무, 찌홀더, 구멍찌의 구멍). 연결부가 휘는 정도는 찌가 가짐 (BobberData)
     [Serializable]
     public class ConnectorData : RigItemData
     {
-        [Tooltip("굽힘 강성 (N·mm/rad)")]
-        [Range(0f, 1000f)] public float bendStiffness = 0.2f;
-        [Tooltip("굽힘 감쇠 (N·mm·s/rad)")]
-        [Range(0f, 1000f)] public float bendDamping = 1f;
+        [Tooltip("줄에서 찌 고리까지 거리 (mm): 찌홀더의 다리 + 스냅. 찌를 바로 무는 찌고무는 0. 물리는 이만큼 찌 막대가 아래로 더 긴 것으로 봄")]
+        [Range(0f, 200f)] public float linkLengthMm;
 
-        // 굽힘 강성 (N·m/rad), 감쇠 (N·m·s/rad)
-        public float BendStiffness => MathUtility.ClampFinite(bendStiffness, 0f, 1000f, 0.2f) * 0.001f;
-        public float BendDamping => MathUtility.ClampFinite(bendDamping, 0f, 1000f, 1f) * 0.001f;
+        [Tooltip("줄이 지나는 곳: 꼬리 한 점(찌고무 · 고리), 몸통 통과(구멍찌, 미끄러지는 연결구에서만). 미끄러짐(isSliding)과 따로 정함")]
+        public ConnectorLinePath linePath = ConnectorLinePath.Tail;
+
+        // 줄이 찌 몸통을 지남 (미끄러지지 않는 연결구는 꼬리 한 점으로 봄)
+        public bool IsLinePassing => isSliding && linePath == ConnectorLinePath.ThroughBody;
+        // 줄에서 찌 고리까지 거리 (m). 줄이 몸통을 지나는 찌는 중간 부품이 없음
+        public float LinkLength => IsLinePassing ? 0f : MathUtility.ClampFinite(linkLengthMm, 0f, 200f, 0f) * 0.001f;
 
         public ConnectorData()
-            : this("찌고무", 0.1f, 2f, 1200f, 0.2f, 1f)
+            : this("찌고무", 0.1f, 2f, 1200f)
         {
         }
 
-        public ConnectorData(string name, float massG, float diameterMm, float density, float bendStiffness, float bendDamping)
+        public ConnectorData(string name, float massG, float diameterMm, float density, float linkLengthMm = 0f)
             : base(RigItemKind.Connector, name, massG, diameterMm, density)
         {
-            this.bendStiffness = bendStiffness;
-            this.bendDamping = bendDamping;
+            this.linkLengthMm = linkLengthMm;
+        }
+
+        // 줄이 찌 몸통을 지나 미끄러지게 함 (구멍찌, 마찰 계수 friction)
+        public ConnectorData WithLinePassing(float friction)
+        {
+            WithSliding(friction);
+            linePath = ConnectorLinePath.ThroughBody;
+            return this;
         }
     }
 
@@ -204,6 +234,12 @@ namespace ClimbGames.ProjectF
         [Range(0f, 500f)] public float buoyancyG = 12f;
         [Tooltip("수면 감쇠 (1/s): 수면에서 위아래 흔들림이 줄어드는 빠르기")]
         [Range(0f, 100f)] public float surfaceDamping;
+
+        [Header("연결부 (꼬리)")]
+        [Tooltip("굽힘 강성 (N·mm/rad): 찌를 줄 방향으로 되돌리는 회전 스프링. 휘는 튜브가 있는 고무용 찌만 있고, 고리찌 · 구멍찌는 0 (자유 진자)")]
+        [Range(0f, 1000f)] public float bendStiffness = 0.2f;
+        [Tooltip("굽힘 감쇠 (N·mm·s/rad): 찌와 줄 사이 회전을 줄이는 내부 마찰. 튜브는 크고, 고리는 축 마찰 정도로 작음")]
+        [Range(0f, 1000f)] public float bendDamping = 1f;
 
         [Header("모양 (모델에 RigModelShape 가 있으면 그 값으로 덮음)")]
         [Tooltip("전체 길이 (mm): 꼬리 끝 ~ 안테나 끝 (지면 · 회전 관성)")]
@@ -221,20 +257,23 @@ namespace ClimbGames.ProjectF
         public float Mass => MathUtility.ClampFinite(massG, 0.1f, 500f, 8f) * 0.001f;
         // 꼬리에서 무게중심까지 (m)
         public float CenterOfMass => Mathf.Min(MathUtility.ClampFinite(centerOfMassMm, 0f, 1000f, 145f) * 0.001f, Length);
+        // 굽힘 강성 (N·m/rad), 감쇠 (N·m·s/rad)
+        public float BendStiffness => MathUtility.ClampFinite(bendStiffness, 0f, 1000f, 0.2f) * 0.001f;
+        public float BendDamping => MathUtility.ClampFinite(bendDamping, 0f, 1000f, 1f) * 0.001f;
         public RigMaterial Material => new RigMaterial(GroundFriction, MathUtility.ClampFinite(surfaceDamping, 0f, 100f, 0f) * Mass);
-        public RigShape Shape
-        {
-            get
-            {
-                float buoyancy = MathUtility.ClampFinite(buoyancyG, 0f, 500f, 12f) * 0.001f;
-                float diameter = MathUtility.ClampFinite(diameterMm, 1f, 200f, 38f) * 0.001f;
-                float height = Mathf.Min(MathUtility.ClampFinite(heightMm, 1f, 1000f, 59f) * 0.001f, Length);
-                float bodyStart = Mathf.Min(MathUtility.ClampFinite(bodyStartMm, 0f, 1000f, 116f) * 0.001f, Length - height);
-                return RigShape.Stick(Length, diameter, (Mass + buoyancy) / RigFluid.WaterDensity, bodyStart, height);
-            }
-        }
+        public RigShape Shape => GetShape(0f);
 
         float Length => MathUtility.ClampFinite(lengthMm, 1f, 1000f, 238f) * 0.001f;
+
+        // 꼬리 아래로 linkLength(m) 만큼 부력 없는 막대가 더 이어진 모양 (찌홀더의 스냅까지 한 막대로 봄)
+        public RigShape GetShape(float linkLength)
+        {
+            float buoyancy = MathUtility.ClampFinite(buoyancyG, 0f, 500f, 12f) * 0.001f;
+            float diameter = MathUtility.ClampFinite(diameterMm, 1f, 200f, 38f) * 0.001f;
+            float height = Mathf.Min(MathUtility.ClampFinite(heightMm, 1f, 1000f, 59f) * 0.001f, Length);
+            float bodyStart = Mathf.Min(MathUtility.ClampFinite(bodyStartMm, 0f, 1000f, 116f) * 0.001f, Length - height);
+            return RigShape.Stick(linkLength + Length, diameter, (Mass + buoyancy) / RigFluid.WaterDensity, linkLength + bodyStart, height);
+        }
 
         // 모델에서 읽은 모양(m)을 넣음. 질량 · 부력은 그대로
         public void SetModelShape(float length, float bodyStart, float bodyLength, float diameter, float centerOfMass)

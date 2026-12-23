@@ -139,7 +139,7 @@ namespace ClimbGames.ProjectF
         private const float DebugReelSpeed = 0.25f;     // 테스트 키로 감고 푸는 속도 (m/s)
         private const float DebugSlideSpeed = 0.25f;    // 테스트 키로 찌를 옮기는 속도 (m/s)
 
-        // 테스트 키: PageUp / PageDown 으로 줄을 감고 풂, Ctrl 과 함께면 찌 위치 (바늘에서의 거리)
+        // 테스트 키: PageUp / PageDown 으로 줄을 감고 풂, Ctrl 과 함께면 찌 위치 (바늘에서의 거리, 구멍찌는 찌멈춤 = 수심)
         void FixedUpdate()
         {
             if (fishingRig == null || fishingRig.IsBuilt == false || Keyboard.current == null)
@@ -151,7 +151,7 @@ namespace ClimbGames.ProjectF
 
             if (Keyboard.current.ctrlKey.isPressed)
             {
-                float distance = fishingRig.GetItemDistance(RigItemKind.Bobber);
+                float distance = fishingRig.GetItemWantedDistance(RigItemKind.Bobber);
                 if (distance >= 0f)
                     fishingRig.SetItemDistance(RigItemKind.Bobber, distance + direction * DebugSlideSpeed * Time.fixedDeltaTime);
                 return;

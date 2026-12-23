@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ClimbGames.ProjectF.Tests
 {
-    // 낚시 동작에 쓰는 코어 기능 검증: 캐스팅 계획(CastPlanner), 줄 길이 옮기기·늘어남 풀기, 접촉 사건(RigContactTracker)
+    // 낚시 동작에 쓰는 코어 기능 검증: 캐스팅 계획(CastPlanner)과 비행 중 보정(CastGuideForce), 줄 길이 옮기기·늘어남 풀기, 접촉 사건(RigContactTracker)
     // 평평한 환경(수면 0)에서 봄. 로드는 없이 팁을 고정한 채비.
     public class RigCastTests
     {
@@ -27,7 +27,18 @@ namespace ClimbGames.ProjectF.Tests
             simulation.AddForce(new BuoyancyForce(Down));
             simulation.AddForce(new BodyDragForce());
             simulation.AddForce(new LineLoadForce(Down));
+            simulation.AddForce(new CastGuideForce(Down));
             return simulation;
+        }
+
+        static CastGuideForce GetGuide(RigSimulation simulation)
+        {
+            for (int i = 0; i < simulation.Forces.Count; i++)
+            {
+                if (simulation.Forces[i] is CastGuideForce guide)
+                    return guide;
+            }
+            return null;
         }
 
         static FlatEnvironment CreateWater(float groundHeight = -3f)
@@ -101,7 +112,7 @@ namespace ClimbGames.ProjectF.Tests
             }
         }
 
-        // 던져지는 노드의 질량 중심 (CastPlanner 의 기준 위치와 같은 식)
+        // 던져지는 노드의 질량 중심 (던지는 거리를 재는 기준)
         static Vector3 GetOrigin(RigSimulation simulation)
         {
             Vector3 sum = Vector3.zero;
@@ -118,35 +129,141 @@ namespace ClimbGames.ProjectF.Tests
             return sum / mass;
         }
 
-        // 1. 계획한 속도로 던지면 목표 거리의 10% 안에 착수하고, 줄 길이가 상한을 넘지 않음
+        // 1. 공식 속도로 던지고 비행 중 보정을 켜면 목표 거리의 10% 안에 착수하고, 줄 길이가 상한을, 보정이 가속도 상한을 넘지 않음
         [Test]
-        public void Cast_LandsNearTarget([Values(true, false)] bool hasBobber, [Values(0, 1, 2, 3)] int index)
+        public void Cast_LandsNearTarget([Values(true, false)] bool hasBobber, [Values(0, 1, 2, 3)] int index, [Values(false, true)] bool hasLinePoints)
         {
             float[] distances = { 5f, 10f, 20f, 3f };
             float[] angles = { 40f, 40f, 40f, 20f };
-            float distance = distances[index];
-            float angle = angles[index];
-
             RigSimulation simulation = CreateRig(hasBobber);
-            Run(simulation, 3f);
+            Settle(simulation, hasLinePoints);
+            AssertLandsNearTarget(simulation, distances[index], angles[index], 0f);
+        }
 
+        // 놓은 뒤 팁을 앞으로 2m 휘둘러도 목표에 떨어짐 (던지기 애니메이션이 로드를 마저 휘두름)
+        [Test]
+        public void Cast_TipKeepsMoving_LandsNearTarget([Values(true, false)] bool hasBobber)
+        {
+            RigSimulation simulation = CreateRig(hasBobber);
+            Settle(simulation, true);
+            AssertLandsNearTarget(simulation, 10f, 40f, 2f);
+        }
+
+        // 피칭 자세처럼 뒤로 누운 채비를 놓아도 목표에 떨어짐 (먼저 닿는 봉돌 쪽을 맞춤: 질량 중심을 맞추면 빗나감)
+        [Test]
+        public void Cast_TiltedRig_LandsNearTarget()
+        {
+            RigSimulation simulation = CreateRig(true);
+            Settle(simulation, true);
+            Vector3 top = simulation.Nodes[0].Position;
+            Vector3 direction = new Vector3(-0.8f, -0.6f, 0f);
+            for (int i = 1; i < simulation.Nodes.Count; i++)
+                simulation.Teleport(simulation.Nodes[i], top + direction * (top.y - simulation.Nodes[i].Position.y), Vector3.zero);
+            AssertLandsNearTarget(simulation, 3f, 20f, 0f, 0.05f);
+        }
+
+        // 옆바람이 불어도 목표에 떨어짐
+        [Test]
+        public void Cast_SideWind_LandsNearTarget([Values(true, false)] bool hasBobber)
+        {
+            RigSimulation simulation = CreateRig(hasBobber);
+            ((FlatEnvironment)simulation.Environment).Wind = new Vector3(0f, 0f, 5f);
+            Settle(simulation, true);
+            AssertLandsNearTarget(simulation, 10f, 40f, 0f);
+        }
+
+        // 보정을 끄면 줄을 끌고 가느라 짧게 떨어짐 (보정이 하는 일)
+        [Test]
+        public void Cast_WithoutGuide_LandsShort()
+        {
+            RigSimulation simulation = CreateRig(true);
+            simulation.LinePoints.Enabled = true;
+            Run(simulation, 3f);
+            CastPlanner.Prepare(simulation, SpoolFriction);
+            Vector3 origin = GetOrigin(simulation);
+            Assert.IsTrue(CastPlanner.TryPlan(simulation, new Vector3(origin.x + 20f, 0f, origin.z), 40f, out CastPlan plan), "계획");
+            CastPlanner.Launch(simulation, plan.velocity);
+            Assert.IsTrue(RunUntilContact(simulation, 5f, out Vector3 landing), "착수");
+            Assert.Less((landing - origin).Flatten().magnitude, 18f, "착수 거리 (m)");
+        }
+
+        // 보정은 꺼져 있거나 시간이 다 되면 힘이 없고, 나쁜 값으로는 켜지지 않으며, 복제본이 똑같이 남
+        [Test]
+        public void Guide_StopsAndClones()
+        {
+            RigSimulation simulation = CreateRig(true);
+            CastGuideForce guide = GetGuide(simulation);
+            Assert.IsFalse(guide.Activate(new Vector3(float.NaN, 0f, 0f), 1f), "NaN 목표");
+            Assert.IsFalse(guide.Activate(Vector3.right, 0f), "비행 시간 0");
+            Assert.IsFalse(guide.Activate(Vector3.right, float.NaN), "비행 시간 NaN");
+            Assert.IsFalse(guide.IsActive);
+
+            CastPlanner.Prepare(simulation, SpoolFriction);
+            Assert.IsTrue(guide.Activate(new Vector3(8f, 0f, 0f), 1f));
+            CastPlanner.Launch(simulation, new Vector3(5f, 4f, 0f));
+            Run(simulation, 0.2f);
+            Assert.Greater(guide.Acceleration.magnitude, 0f, "보정 가속도");
+
+            RigSimulation clone = simulation.Clone();
+            Assert.AreNotSame(guide, GetGuide(clone), "복제본은 따로 가진 모듈");
+            Run(simulation, 0.3f);
+            Run(clone, 0.3f);
+            Assert.AreEqual(0f, Vector3.Distance(simulation.EndNode.Position, clone.EndNode.Position), 1e-5f, "바늘 위치");
+
+            GetGuide(clone).Deactivate();
+            Assert.IsTrue(guide.IsActive, "복제본을 꺼도 원본은 그대로");
+            Run(simulation, 0.6f);
+            Assert.IsFalse(guide.IsActive, "시간이 다 되면 꺼짐");
+            Assert.AreEqual(Vector3.zero, guide.Acceleration, "꺼진 뒤 가속도");
+            Assert.LessOrEqual(guide.PeakAcceleration, CastGuideForce.MaxAcceleration * 1.0001f, "가속도 상한 (m/s²)");
+        }
+
+        static void Settle(RigSimulation simulation, bool hasLinePoints)
+        {
+            simulation.LinePoints.Enabled = hasLinePoints;
+            Run(simulation, 3f);
+        }
+
+        static bool RunUntilContact(RigSimulation simulation, float duration, out Vector3 landing)
+        {
+            var tracker = new RigContactTracker();
+            tracker.Arm(simulation);
+            landing = Vector3.zero;
+            int steps = Mathf.RoundToInt(duration / StepTime);
+            for (int i = 0; i < steps; i++)
+            {
+                simulation.Step(StepTime);
+                tracker.Update(simulation);
+                for (int k = 0; k < tracker.Contacts.Count; k++)
+                {
+                    if (tracker.Contacts[k].Kind == RigContactKind.LeftWater)
+                        continue;
+                    landing = tracker.Contacts[k].Position;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // tipTravel: 놓은 뒤 0.3초 동안 팁이 앞으로 가는 거리 (m)
+        static void AssertLandsNearTarget(RigSimulation simulation, float distance, float angle, float tipTravel, float tolerance = 0.1f)
+        {
             CastPlanner.Prepare(simulation, SpoolFriction);
             Vector3 origin = GetOrigin(simulation);
             Vector3 target = new Vector3(origin.x + distance, 0f, origin.z);
 
-            var watch = System.Diagnostics.Stopwatch.StartNew();
             bool isPlanned = CastPlanner.TryPlan(simulation, target, angle, out CastPlan plan);
-            watch.Stop();
-            Debug.Log($"[RigCast] 찌 {hasBobber} 거리 {distance}m 각도 {angle}°: 성공 {isPlanned} 반복 {plan.iterations} 속력 {plan.velocity.magnitude:F2} m/s " +
-                $"예측 오차 {plan.error:F3} m 비행 {plan.flightTime:F2} s 줄 {plan.lineLength:F2} m 계획 시간 {watch.Elapsed.TotalMilliseconds:F2} ms");
 
             Assert.IsTrue(isPlanned, "계획 성공");
-            Assert.LessOrEqual(plan.iterations, CastPlanner.MaxIterations, "반복 횟수");
             Assert.Less(plan.velocity.magnitude, CastPlanner.MaxSpeed + 0.01f, "출발 속력 (m/s)");
 
-            float maxLength = plan.lineLength * 1.05f;
+            float maxLength = plan.lineLength * 1.2f;
             simulation.Reel.SetMaxLength(maxLength);
             CastPlanner.Launch(simulation, plan.velocity);
+            CastGuideForce guide = GetGuide(simulation);
+            Assert.IsTrue(guide.Activate(target, plan.flightTime), "보정 켜기");
+            RigNode tip = simulation.Nodes[0];
+            Vector3 tipStart = tip.Position;
 
             var tracker = new RigContactTracker();
             tracker.Arm(simulation);
@@ -157,6 +274,8 @@ namespace ClimbGames.ProjectF.Tests
             int steps = Mathf.RoundToInt((plan.flightTime + 2f) / StepTime);
             for (int i = 0; i < steps; i++)
             {
+                if (tipTravel > 0f)
+                    simulation.SetKinematicTarget(tip, tipStart + Vector3.right * (tipTravel * Mathf.Min(1f, (i + 1) * StepTime / 0.3f)));
                 simulation.Step(StepTime);
                 tracker.Update(simulation);
                 longest = Mathf.Max(longest, simulation.TotalLength);
@@ -168,13 +287,15 @@ namespace ClimbGames.ProjectF.Tests
 
                     hasLanded = true;
                     landing = tracker.Contacts[k].Position;
+                    guide.Deactivate();
                 }
             }
 
             AssertFinite(simulation);
             Assert.IsTrue(hasLanded, "착수");
-            float landed = (landing - origin).Flatten().magnitude;
-            Assert.AreEqual(distance, landed, distance * 0.1f, "착수 거리 (m)");
+            Assert.AreEqual(0f, (landing - target).Flatten().magnitude, distance * tolerance, "착수 지점 ~ 목표 (m)");
+            Assert.LessOrEqual(guide.PeakAcceleration, CastGuideForce.MaxAcceleration * 1.0001f, "보정 가속도 상한 (m/s²)");
+            Assert.AreEqual(0, simulation.InvalidCount, "되돌림");
             Assert.LessOrEqual(longest, maxLength + 0.001f, "풀린 줄 길이 (m)");
         }
 
@@ -205,7 +326,6 @@ namespace ClimbGames.ProjectF.Tests
             // 속력 상한으로도 닿지 않는 거리
             Assert.IsFalse(CastPlanner.TryPlan(simulation, new Vector3(2000f, 0f, 0f), 40f, out plan), "닿을 수 없는 거리");
             Assert.IsFalse(plan.isValid);
-            Assert.LessOrEqual(plan.iterations, CastPlanner.MaxIterations, "반복 횟수");
             // 유한하지 않은 입력
             Assert.IsFalse(CastPlanner.TryPlan(simulation, new Vector3(float.NaN, 0f, 0f), 40f, out plan), "NaN 목표");
             Assert.IsFalse(CastPlanner.TryPlan(simulation, new Vector3(float.PositiveInfinity, 0f, 0f), 40f, out plan), "무한대 목표");

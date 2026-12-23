@@ -110,13 +110,20 @@ namespace ClimbGames.ProjectF
             return true;
         }
 
-        // 봉돌 · 도래 · 바늘을 바늘에서 distance(m) 자리에 닮 (바늘은 무시). 바늘은 하나만
+        // 봉돌 · 도래 · 바늘 · 수중찌를 바늘에서 distance(m) 자리에 닮 (바늘은 무시). 바늘은 하나만
+        // 미끄러지는 장비(수중찌, 구멍 연결구)의 distance 는 처음 놓는 자리. 그 뒤 자리는 물리가 정함
         public bool Attach(FishingItem equipment, float distance)
         {
             return AttachItem(equipment, distance);
         }
 
         public bool Attach(FishingConnector equipment, float distance)
+        {
+            return AttachItem(equipment, distance);
+        }
+
+        // 찌멈춤을 바늘에서 distance(m) 줄 위에 닮 (노드 없음): 미끄러지는 찌가 바늘에서 이보다 멀어지지 못함 (반유동 수심)
+        public bool Attach(FishingStopper equipment, float distance)
         {
             return AttachItem(equipment, distance);
         }
@@ -132,6 +139,7 @@ namespace ClimbGames.ProjectF
             if (attachment == null)
                 return false;
 
+            equipment.SetConnector(connector);
             FinishAttach(equipment, attachment);
             return true;
         }
@@ -308,7 +316,7 @@ namespace ClimbGames.ProjectF
                 RigAttachment attachment = item.Attachment;
                 tackle.SetData(attachment, item.GearData);
                 if (attachment.Parent == null && Mathf.Abs(item.Distance - attachment.Distance) > 1e-5f)
-                    tackle.SetDistance(attachment, Mathf.Min(item.Distance, maxAttachDistance));
+                    tackle.SetDistance(attachment, LimitDistance(attachment, item.Distance));
             }
         }
 

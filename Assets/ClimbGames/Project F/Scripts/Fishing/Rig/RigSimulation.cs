@@ -19,6 +19,8 @@ namespace ClimbGames.ProjectF
         private const double StiffFull = 1.0;
 
         private const int SagSampleCount = 64;  // 줄 점을 놓을 포물선의 길이를 재는 점 수
+        private const double HoleLengthTolerance = 1e-5;    // 몸통 안 줄 길이를 맞추는 허용 차이 (m)
+        private const double TurnTolerance = 1e-3;          // 위 줄이 이보다 더 늘어나면 찌를 줄 방향으로 돌림 (m)
         private const double MinPointDistance = 1e-6;
 
         private readonly List<RigNode> nodes = new List<RigNode>();
@@ -27,6 +29,7 @@ namespace ClimbGames.ProjectF
         private readonly List<RigSpan> segments = new List<RigSpan>();     // 실제로 푸는 구간: 줄 점이 없는 구간 그대로, 있으면 그 조각들
         private readonly List<IRigForce> forces = new List<IRigForce>();
         private readonly List<RigHingedBody> hingedBodies = new List<RigHingedBody>();    // 노드에 경첩으로 붙은 몸체 (찌)
+        private readonly List<RigLineMark> marks = new List<RigLineMark>();     // 줄 위 표시 (찌멈춤): 미끄러지는 노드의 위 멈춤
         private readonly SpanSolver solver = new SpanSolver();
         private readonly double3[] sagPoints = new double3[SagSampleCount + 1];
         private readonly double[] sagLengths = new double[SagSampleCount + 1];
@@ -36,7 +39,7 @@ namespace ClimbGames.ProjectF
         private ReelModel reel;                     // 릴 (없으면 줄 길이가 바뀌지 않음)
         private RodModel rod;                       // 로드 (없으면 팁은 보통 노드)
         private int subStepCount = 8;
-        private int iterationCount = 2;
+        private int iterationCount = 4;             // 2 번이면 여유 없는 줄이 다 맞지 않아 떨고, 줄을 타고 내려가는 장비가 느려짐 (전유동 바닥까지 평균 7.7초, 4 번이면 5.2초)
         private float time;
         private int invalidCount;
 
@@ -51,6 +54,8 @@ namespace ClimbGames.ProjectF
         public IReadOnlyList<IRigForce> Forces => forces;
         // 노드에 경첩으로 붙은 몸체 (찌, 붙인 순서)
         public IReadOnlyList<RigHingedBody> HingedBodies => hingedBodies;
+        // 줄 위 표시 (찌멈춤, 단 순서)
+        public IReadOnlyList<RigLineMark> Marks => marks;
         // 줄 끝 노드 (바늘, 바늘을 문 물고기). 노드가 없으면 null.
         public RigNode EndNode => nodes.Count > 0 ? nodes[nodes.Count - 1] : null;
         // 복제본(Clone)은 같은 환경 객체를 함께 씀
@@ -87,7 +92,7 @@ namespace ClimbGames.ProjectF
             {
                 float length = 0f;
                 for (int i = 0; i < spans.Count; i++)
-                    length += spans[i].RestLength;
+                    length += spans[i].RestLength + spans[i].Lower.HoleLength;
                 return length;
             }
         }
@@ -160,12 +165,14 @@ namespace ClimbGames.ProjectF
             return true;
         }
 
-        // 경첩 몸체만 뗌 (노드는 남음). 이 시뮬레이션에 붙어 있지 않으면 false
+        // 경첩 몸체만 뗌 (노드는 남음, 몸통 안에 있던 줄은 위 구간으로 돌아감). 이 시뮬레이션에 붙어 있지 않으면 false
         public bool DetachHingedBody(RigHingedBody body)
         {
             if (body == null || hingedBodies.Remove(body) == false)
                 return false;
 
+            body.node.hasLineHole = false;
+            ReturnHoleLength(FindSpanAbove(body.node), body.node);
             body.node = null;
             return true;
         }
@@ -182,6 +189,19 @@ namespace ClimbGames.ProjectF
                     return hingedBodies[i];
             }
             return null;
+        }
+
+        // 줄 위 표시를 바늘에서 distance(m) 자리에 둠: 미끄러지는 노드는 바로 위 표시를 넘어 바늘에서 멀어지지 못함 (RigSlider)
+        public RigLineMark AddMark(float distance)
+        {
+            var mark = new RigLineMark(distance);
+            marks.Add(mark);
+            return mark;
+        }
+
+        public bool RemoveMark(RigLineMark mark)
+        {
+            return marks.Remove(mark);
         }
 
         // 노드나 그 노드에 붙은 경첩 몸체가 물에 닿음 (착수 판정: 찌가 먼저 닿아도 연결구가 물에 들어간 것으로 봄)
@@ -232,8 +252,8 @@ namespace ClimbGames.ProjectF
             float ratio = upperLength / length;
 
             RigNode lower = span.Lower;
-            var node = new RigNode(name, mass, math.lerp(span.Upper.position, lower.position, (double)ratio), isKinematic);
-            node.velocity = math.lerp(span.Upper.velocity, lower.velocity, (double)ratio);
+            var node = new RigNode(name, mass, math.lerp(span.Upper.position, lower.UpperLinePoint, (double)ratio), isKinematic);
+            node.velocity = math.lerp(span.Upper.velocity, lower.UpperLineVelocity, (double)ratio);
             nodes.Insert(nodes.IndexOf(span.Upper) + 1, node);
 
             // 나뉜 두 구간은 원래 구간의 장력 상태를 이어받음 (넣는 순간 빠른 노드 감쇠가 끊기지 않게)
@@ -280,6 +300,8 @@ namespace ClimbGames.ProjectF
 
             if (attached > 2 || (attached == 2 && (above == null || below == null)))
                 return false;
+
+            ReturnHoleLength(above, node);
 
             // 두 구간 사이 노드이고 줄 점을 쓰면: 그 자리에 줄 점을 두고 두 구간을 이음 (줄 모양이 그대로 남음)
             if (above != null && below != null && CanKeepPoints(above) && CanKeepPoints(below))
@@ -375,7 +397,7 @@ namespace ClimbGames.ProjectF
             RigSpan piece = ahead.HasPoints ? (amount > 0f ? ahead.pieces[0] : ahead.pieces[ahead.pieces.Count - 1]) : ahead;
             float length = piece.RestLength;
             Vector3 position = node.Position;
-            Vector3 target = amount > 0f ? piece.Lower.Position : piece.Upper.Position;
+            Vector3 target = amount > 0f ? piece.LowerPosition : piece.Upper.Position;
 
             float moved = ShiftLength(node, amount);
             if (moved == 0f || node.IsKinematic || (length > 0f) == false)
@@ -501,6 +523,7 @@ namespace ClimbGames.ProjectF
             int iterations = Mathf.Clamp(iterationCount, MinIterationCount, MaxIterationCount);
             double subDeltaTime = (double)deltaTime / subSteps;
 
+            UpdateLineHoles();
             UpdateLinePoints(deltaTime);
             RebuildBodies();
 
@@ -522,6 +545,8 @@ namespace ClimbGames.ProjectF
                 segments[i].BeginStep();
             reel?.BeginStep();
             rod?.BeginStep(deltaTime);
+            RigSlider.BeginStep(nodes);
+            bool canSlide = RigSlider.HasSliding(nodes) && IsChain();
 
             for (int subStep = 0; subStep < subSteps; subStep++)
             {
@@ -540,6 +565,12 @@ namespace ClimbGames.ProjectF
                 }
 
                 reel?.Release(subDeltaTime);
+                // 미끄러짐: 줄 풀이 뒤, 한 서브스텝 내다본 위치에서 장력을 맞춤 (RigSlider). 미끄러진 조각은 다음 풀이에서 감쇠하지 않음
+                // 미끄러지는 노드가 없어져도 지난 표시가 남지 않게 늘 비움
+                for (int i = 0; i < segments.Count; i++)
+                    segments[i].isSlid = false;
+                if (canSlide)
+                    RigSlider.Solve(this, spans, marks, subDeltaTime);
                 UpdateVelocities(subDeltaTime);
                 for (int i = 0; i < hingedBodies.Count; i++)
                 {
@@ -558,6 +589,70 @@ namespace ClimbGames.ProjectF
             rod?.EndStep();
 
             time += deltaTime;
+        }
+
+        // 줄이 몸통을 지나는 찌: 연결구에 위 구멍을 두고, 몸통 안에 들어가는 줄(머리 ~ 꼬리 길이)을 위 구간에서 뺌. 찌를 떼거나 연결 방식이 바뀌면 돌려줌
+        // 위 구간이 하한이라 다 빼지 못한 몫은 다음 스텝에 마저 뺌 (풀린 줄 길이 합 TotalLength 은 늘 그대로)
+        void UpdateLineHoles()
+        {
+            for (int i = 0; i < nodes.Count; i++)
+                nodes[i].hasLineHole = false;
+            for (int i = 0; i < hingedBodies.Count; i++)
+            {
+                TurnIntoLine(hingedBodies[i]);
+                RigHingedSolver.PrepareLineHole(hingedBodies[i]);
+            }
+
+            for (int i = 0; i < spans.Count; i++)
+            {
+                RigNode node = spans[i].Lower;
+                double wanted = node.hasLineHole ? GetHingedBody(node).Shape.Length : 0.0;
+                double change = node.holeLength - wanted;
+                if (math.isfinite(change) == false || math.abs(change) < HoleLengthTolerance)
+                    continue;
+
+                float before = spans[i].RestLength;
+                spans[i].ChangeEnd((float)change, false);
+                node.holeLength = math.max(0.0, node.holeLength + before - spans[i].RestLength);
+            }
+        }
+
+        // 줄이 이제 막 몸통을 지나게 된 찌: 위 구멍을 그대로 두면 위 줄이 늘어나는 자세(거꾸로 매달림 등)일 때 꼬리를 둔 채 위 줄 방향으로 돌림
+        // 돌리지 않으면 최대 찌 길이의 2배만큼 늘어난 줄이 가벼운 찌를 한 번에 당겨 튐
+        void TurnIntoLine(RigHingedBody body)
+        {
+            RigNode node = body.node;
+            if (body.IsLinePassing == false || node.holeLength > 0.0)
+                return;
+
+            RigSpan above = FindSpanAbove(node);
+            if (above == null)
+                return;
+
+            double3 upper = above.Upper.position;
+            if (math.distance(upper, body.HeadPoint) > math.max(0.0, above.RestLength - body.Shape.Length) + TurnTolerance)
+                body.SetDirection(RigMath.ToVector(upper - node.position));
+        }
+
+        // 몸통 안에 있던 줄을 위 구간으로 돌려줌
+        static void ReturnHoleLength(RigSpan above, RigNode node)
+        {
+            if (above == null || node.holeLength <= 0.0)
+                return;
+
+            above.ChangeEnd((float)node.holeLength, false);
+            node.holeLength = 0.0;
+        }
+
+        // node 에서 끝나는 구간 (없으면 null)
+        RigSpan FindSpanAbove(RigNode node)
+        {
+            for (int i = 0; i < spans.Count; i++)
+            {
+                if (spans[i].Lower == node)
+                    return spans[i];
+            }
+            return null;
         }
 
         // 노드 위치의 수면·지면·바람·물살을 조회해 노드에 저장 (스텝당 노드마다 한 번)
@@ -625,6 +720,7 @@ namespace ClimbGames.ProjectF
                 // 빠른 노드는 풀이 질량에 addedMass 가 더해져 있고, 그만큼 이웃 속도 평균 쪽으로 끌림 (PrepareSolve)
                 double3 momentum = node.velocity * node.MassValue
                     + node.referenceVelocity * node.addedMass
+                    + node.sideMomentum
                     + (node.force + node.dragForce) * deltaTime;
                 double3 velocity = math.mul(node.solveInverse, momentum);
                 if (RigMath.IsFinite(velocity) == false)
@@ -688,12 +784,17 @@ namespace ClimbGames.ProjectF
         // - x 가 StiffStart 이하면 그대로, StiffFull 이상이면 풀이 질량 = 질량 + k·dt² (옆 방향 스프링을 암시적으로 푼 것과 같음)
         // - 예측 단계에서 이웃 속도 평균 기준 상대 속도를 (질량 / 풀이 질량) 배로 줄임 → 정지 장력은 바뀌지 않음
         // - 장력이 0 이면 아무 것도 하지 않으므로 늘어진 줄·자유 낙하·느린 진자는 영향 없음
+        // - 미끄러지는 노드에 붙은 구간은 줄에 수직인 방향에만 (AddSideStiffness): 노드와 옆 줄은 줄을 따라 서로 다른 속도로 움직이므로(줄이 구멍을 지나감)
+        //   줄 방향 속도까지 끌어당기면 미끄러짐이 막히고, 통째로 빼면 노드 사이 줄 점이 떨며 노드를 붙잡음
         void PrepareSolve(double deltaTime)
         {
             for (int i = 0; i < bodies.Count; i++)
             {
                 bodies[i].geometricStiffness = 0.0;
                 bodies[i].referenceVelocity = double3.zero;
+                bodies[i].sideStiffness = default;
+                bodies[i].sideVelocity = double3.zero;
+                bodies[i].sideMomentum = double3.zero;
             }
 
             for (int i = 0; i < segments.Count; i++)
@@ -701,8 +802,13 @@ namespace ClimbGames.ProjectF
                 RigSpan span = segments[i];
                 if ((span.lastTension > 0.0) == false)
                     continue;
+                if (span.Upper.IsSliding || span.Lower.IsSliding)
+                {
+                    AddSideStiffness(span);
+                    continue;
+                }
 
-                double distance = math.max(RigSpan.MinLength, math.distance(span.Upper.position, span.Lower.position));
+                double distance = math.max(RigSpan.MinLength, math.distance(span.Upper.position, span.Lower.UpperLinePoint));
                 if (math.isfinite(distance) == false)
                     continue;
 
@@ -726,6 +832,14 @@ namespace ClimbGames.ProjectF
                 }
 
                 double mass = node.MassValue;
+                // 수직 방향 세기 합의 대각합은 구간마다 2k
+                double side = 0.5 * (node.sideStiffness.c0.x + node.sideStiffness.c1.y + node.sideStiffness.c2.z);
+                if (side > 0.0)
+                {
+                    PrepareSideSolve(node, mass, side, deltaTime);
+                    continue;
+                }
+
                 double added = 0.0;
                 if (node.geometricStiffness > 0.0 && math.isfinite(node.geometricStiffness))
                 {
@@ -758,6 +872,53 @@ namespace ClimbGames.ProjectF
                     node.dragForce = double3.zero;
                 }
             }
+        }
+
+        // 미끄러지는 노드에 붙은 구간: 양 끝 노드에 줄(n)에 수직인 방향의 세기 k·(I − n nᵀ) 와 상대 노드 속도 몫을 쌓음
+        static void AddSideStiffness(RigSpan span)
+        {
+            double3 offset = span.Lower.UpperLinePoint - span.Upper.position;
+            double distance = math.length(offset);
+            double3 normal = offset / distance;
+            double stiffness = span.lastTension / math.max(RigSpan.MinLength, distance);
+            if (RigMath.IsFinite(normal) == false || math.isfinite(stiffness) == false)
+                return;
+
+            double3x3 side = (double3x3.identity - new double3x3(normal * normal.x, normal * normal.y, normal * normal.z)) * stiffness;
+            span.Upper.sideStiffness += side;
+            span.Upper.sideVelocity += math.mul(side, span.Lower.UpperLineVelocity);
+            if (span.Lower.hasLineHole)
+                return;     // 위 줄은 연결구가 아니라 찌를 붙잡음 (찌를 세우는 강성: HingedBodyForce)
+            span.Lower.sideStiffness += side;
+            span.Lower.sideVelocity += math.mul(side, span.Upper.velocity);
+        }
+
+        // 수직 방향 세기가 쌓인 노드의 풀이 역질량: 방향 구분 없는 세기(geometricStiffness)까지 합쳐 3×3 으로 풂. 가중치는 PrepareSolve 와 같음
+        // side 는 붙은 구간들의 k 합
+        static void PrepareSideSolve(RigNode node, double mass, double side, double deltaTime)
+        {
+            double square = deltaTime * deltaTime;
+            double stiffness = node.geometricStiffness + side;
+            double weight = math.smoothstep(StiffStart, StiffFull, stiffness * square / mass) * square;
+            double3x3 added = (node.sideStiffness + double3x3.identity * node.geometricStiffness) * weight;
+            double3 momentum = (node.sideVelocity + node.referenceVelocity) * weight;
+            double3x3 inverse = math.inverse(double3x3.identity * mass + added + node.drag * deltaTime);
+
+            node.addedMass = 0.0;
+            node.referenceVelocity = double3.zero;
+            if (RigMath.IsFinite(inverse) && RigMath.IsFinite(momentum))
+            {
+                node.sideMomentum = momentum;
+                node.solveInverse = inverse;
+                node.solveMassRatio = mass / (mass + stiffness * weight);
+                return;
+            }
+
+            // 풀 수 없으면 이번 서브스텝은 감쇠 · 저항 없이
+            node.drag = default;
+            node.dragForce = double3.zero;
+            node.solveInverse = double3x3.identity / mass;
+            node.solveMassRatio = 1.0;
         }
 
         // 지면 접촉: 지면 평면 아래로 내려간 노드를 법선 방향으로 올리고, 올린 거리 × 마찰 계수만큼 접선 방향 이동을 줄임
@@ -862,7 +1023,7 @@ namespace ClimbGames.ProjectF
             }
         }
 
-        // 지금 상태를 그대로 복사한 독립된 시뮬레이션 (캐스팅 예측처럼 미리 돌려 볼 때)
+        // 지금 상태를 그대로 복사한 독립된 시뮬레이션 (실제 채비를 건드리지 않고 시험해 볼 때)
         public RigSimulation Clone()
         {
             var clone = new RigSimulation
@@ -898,6 +1059,15 @@ namespace ClimbGames.ProjectF
             }
             clone.linePoints = linePoints.Clone();
             clone.RebuildBodies();
+
+            for (int i = 0; i < marks.Count; i++)
+                clone.marks.Add(marks[i].Clone());
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                int index = nodes[i].stopMark != null ? marks.IndexOf(nodes[i].stopMark) : -1;
+                if (index >= 0)
+                    clone.nodes[i].stopMark = clone.marks[index];
+            }
 
             for (int i = 0; i < forces.Count; i++)
             {
@@ -1126,9 +1296,10 @@ namespace ClimbGames.ProjectF
                 return;
 
             PlaceOnSag(piece.Upper, piece.Lower, length, span, 1);
-            RigNode point = RigNode.CreateLinePoint(placedPoints[0], math.lerp(piece.Upper.velocity, piece.Lower.velocity, 0.5));
+            RigNode point = RigNode.CreateLinePoint(placedPoints[0], math.lerp(piece.Upper.velocity, piece.Lower.UpperLineVelocity, 0.5));
             RigSpan lowerPiece = span.CreatePiece(point, piece.Lower, length * 0.5f);
             lowerPiece.lastTension = piece.lastTension;
+            lowerPiece.isSlid = piece.isSlid;
             piece.Lower = point;
             piece.SetRestLength(length * 0.5f);
             span.points.Insert(k, point);
@@ -1158,7 +1329,7 @@ namespace ClimbGames.ProjectF
             for (int k = 0; k < pointCount; k++)
             {
                 double ratio = (k + 1.0) / (pointCount + 1.0);
-                RigNode point = RigNode.CreateLinePoint(placedPoints[k], math.lerp(upper.velocity, lower.velocity, ratio));
+                RigNode point = RigNode.CreateLinePoint(placedPoints[k], math.lerp(upper.velocity, lower.UpperLineVelocity, ratio));
                 span.points.Add(point);
                 span.pieces.Add(span.CreatePiece(pieceUpper, point, pieceLength));
                 pieceUpper = point;
@@ -1171,7 +1342,7 @@ namespace ClimbGames.ProjectF
         void PlaceOnSag(RigNode upper, RigNode lower, double length, RigSpan span, int count)
         {
             double3 start = upper.position;
-            double3 end = lower.position;
+            double3 end = lower.UpperLinePoint;
             double3 offset = end - start;
             double distance = math.length(offset);
 

@@ -123,7 +123,7 @@ namespace ClimbGames.ProjectF
             if (double.IsNaN(limit) || double.IsInfinity(limit))
                 return;
 
-            double distance = math.distance(span.Upper.position, span.Lower.position);
+            double distance = math.distance(span.Upper.position, span.Lower.UpperLinePoint);
             double stiffness = span.Stiffness;
             double target = stiffness > 0.0 ? distance / (1.0 + math.max(0.0, limit) / stiffness) : distance;
             double length = span.RestLength;

@@ -97,17 +97,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cb595c993f7dc0d4ea9da031aaa3ccb8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.FishingBobber
+  upperTie: {fileID: 0}
+  lowerTie: {fileID: 0}
   distance: 0
   data:
     name: "\uBD80\uB825 12g \uCC0C"
     massG: 8
     buoyancyG: 12
     surfaceDamping: 0
+    bendStiffness: 0
+    bendDamping: 0.2
     lengthMm: 238
     bodyStartMm: 116
     heightMm: 59
     diameterMm: 38
     centerOfMassMm: 145
+  lineHole: {fileID: 8322767061384091940}
+  bendTail: {fileID: 0}
 --- !u!1001 &2219475566633253964
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -168,5 +174,10 @@ PrefabInstance:
 --- !u!4 &1821583151976684455 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: e989702a36e71dd458263d3a26ca1a8f, type: 3}
+  m_PrefabInstance: {fileID: 2219475566633253964}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &8322767061384091940 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7876023681238672744, guid: e989702a36e71dd458263d3a26ca1a8f, type: 3}
   m_PrefabInstance: {fileID: 2219475566633253964}
   m_PrefabAsset: {fileID: 0}

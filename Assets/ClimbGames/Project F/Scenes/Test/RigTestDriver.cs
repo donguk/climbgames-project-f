@@ -13,6 +13,7 @@ namespace ClimbGames.ProjectF
         private const float JitterWindow = 1f;          // 떨림을 모으는 시간 (초)
         private const float SettleSpeed = 0.01f;        // 이 속력(m/s) 아래면 멈춘 것으로 봄
         private const float SettleHoldTime = 0.5f;      // 이 시간(초) 동안 계속 아래여야 멈춘 것
+        private const float StopperReachTolerance = 0.005f;    // 구멍찌와 찌멈춤 사이 줄이 이보다 짧으면 닿은 것 (m)
 
         private const float EquipmentDistance = 0.8f;    // 장비를 하나씩 달 때 처음 거리 (m)
 
@@ -81,6 +82,7 @@ namespace ClimbGames.ProjectF
         private float sinkTime = -1f;           // 수면에서 바닥까지 걸린 시간 (초)
         private float sinkDepth;                // 그때 가라앉은 깊이 (m)
         private float sinkSpeed;                // 바닥에 닿기 직전 속력 (m/s)
+        private float stopperTime = -1f;        // 수면에 닿은 뒤 구멍찌가 찌멈춤에 닿을 때까지 걸린 시간 (초, 반유동)
 
         // 낚시 동작
         private Vector3 handRestPosition;       // 손을 흔들기 전 위치
@@ -182,6 +184,7 @@ namespace ClimbGames.ProjectF
             UpdateJitter();
             UpdateSettle();
             UpdateSink();
+            UpdateStopper();
         }
 
         void LateUpdate()
@@ -190,14 +193,17 @@ namespace ClimbGames.ProjectF
                 UpdateLineJitter();
         }
 
-        // 채비 고르기: 0 찌 채비, 1 봉돌 채비, 2 도래 + 목줄
+        // 채비 고르기: 0 찌 채비, 1 봉돌 채비, 2 도래 + 목줄, 3 반유동 (찌멈춤 2m), 4 전유동, 5 막대찌 반유동 (찌멈춤 2m)
         public void SelectSetup(int index)
         {
-            setupIndex = Mathf.Clamp(index, 0, 2);
+            setupIndex = Mathf.Clamp(index, 0, 5);
             setup = setupIndex switch
             {
                 1 => RigSetup.CreateSinkerRig(),
                 2 => RigSetup.CreateLeaderRig(),
+                3 => RigSetup.CreateHalfSlidingRig(),
+                4 => RigSetup.CreateFullSlidingRig(),
+                5 => RigSetup.CreateStickHalfSlidingRig(),
                 _ => RigSetup.CreateBobberRig(),
             };
             if (rig != null)
@@ -231,6 +237,7 @@ namespace ClimbGames.ProjectF
             settleTime = -1f;
             waterEnterTime = -1f;
             sinkTime = -1f;
+            stopperTime = -1f;
             holdTensionPeak = 0f;
             holdPeakTime = 0f;
             hasCast = false;
@@ -272,7 +279,7 @@ namespace ClimbGames.ProjectF
             }
             if (kind == RigItemKind.Bobber)
             {
-                var bobber = FishingEquipmentFactory.Create<FishingBobber, BobberData>(new FishingBobberSpec(0), rig.transform);
+                var bobber = FishingEquipmentFactory.Create<FishingBobber, BobberData>(new FishingBobberSpec(2), rig.transform);
                 return Keep(bobber, bobber != null && rig.Attach(bobber, FindEmptyConnector()));
             }
 
@@ -406,7 +413,7 @@ namespace ClimbGames.ProjectF
             castDistance = distance;
             castAngle = angle;
 
-            // 던지는 기준 위치: 채비(장비 노드, 매달린 찌는 그 무게중심)의 질량 중심 (CastPlanner 와 같은 기준)
+            // 던지는 기준 위치: 채비(장비 노드, 매달린 찌는 그 무게중심)의 질량 중심 (거리를 재는 기준. CastPlanner 는 먼저 닿을 아래쪽 장비를 맞춤)
             Vector3 sum = Vector3.zero;
             float mass = 0f;
             var nodes = rig.Simulation.Nodes;
@@ -579,11 +586,25 @@ namespace ClimbGames.ProjectF
                 .Append(rig.IsFullyReeled ? " (다 감김)" : "")
                 .Append("  찌 위치 ").Append(rig.GetItemDistance(RigItemKind.Bobber).ToString("F3")).Append(" m").AppendLine();
 
+            // 유동 채비: 찌멈춤(수심) · 구멍찌 · 수중찌 자리, 매듭까지 남은 줄, 수면에서 찌멈춤에 닿기까지 시간
+            if (IsBobberSliding())
+            {
+                float stopper = rig.GetItemWantedDistance(RigItemKind.Bobber);
+                float bobber = rig.GetItemDistance(RigItemKind.Bobber);
+                builder.Append("유동: 찌멈춤 ").Append(stopper >= 0f ? stopper.ToString("F3") + " m" : "없음 (전유동)")
+                    .Append("  구멍찌 ").Append(bobber.ToString("F3"))
+                    .Append("  수중찌 ").Append(rig.GetItemDistance(RigItemKind.UnderwaterFloat).ToString("F3")).Append(" m")
+                    .Append("  매듭까지 ").Append(stopper >= 0f ? ((stopper - bobber) * 1000f).ToString("F1") + " mm" : "-")
+                    .Append("  수면 → 찌멈춤 ").Append(stopperTime >= 0f ? stopperTime.ToString("F2") + " s" : waterEnterTime >= 0f && stopper >= 0f ? "재는 중" : "-").AppendLine();
+            }
+
             CastPlan plan = rig.LastCast;
-            builder.Append("던지기: 계획 ").Append(plan.isValid ? "성공" : "없음 / 실패").Append("  반복 ").Append(plan.iterations)
-                .Append("  속력 ").Append(plan.velocity.magnitude.ToString("F2")).Append(" m/s  예측 오차 ").Append(plan.error.ToString("F3"))
-                .Append(" m  예측 비행 ").Append(plan.flightTime.ToString("F2")).Append(" s  예측 줄 ").Append(plan.lineLength.ToString("F2"))
-                .Append(" m  계획 시간 ").Append(rig.LastCastMilliseconds.ToString("F2")).Append(" ms").AppendLine();
+            CastGuideForce guide = rig.CastGuide;
+            builder.Append("던지기: 계획 ").Append(plan.isValid ? "성공" : "없음 / 실패")
+                .Append("  속력 ").Append(plan.velocity.magnitude.ToString("F2"))
+                .Append(" m/s  예측 비행 ").Append(plan.flightTime.ToString("F2")).Append(" s  팁 → 목표 ").Append(plan.lineLength.ToString("F2"))
+                .Append(" m  비행 중 보정 ").Append(guide != null ? $"{guide.Acceleration.magnitude:F1} (최대 {guide.PeakAcceleration:F1})" : "-")
+                .Append(" m/s²  계획 시간 ").Append(rig.LastCastMilliseconds.ToString("F2")).Append(" ms").AppendLine();
             builder.Append("  실제 비행 ").Append(rig.LastFlightTime >= 0f ? rig.LastFlightTime.ToString("F2") + " s" : "-")
                 .Append("  착수 오차 ").Append(float.IsNaN(castError) ? "-" : $"{castError:F3} m ({castError / Mathf.Max(0.01f, castDistance) * 100f:F1} %)")
                 .Append("  사건: 착수 ").Append(landedCount).Append(" 착지 ").Append(groundedCount).Append(" 들림 ").Append(liftedCount)
@@ -696,6 +717,9 @@ namespace ClimbGames.ProjectF
             {
                 1 => "봉돌",
                 2 => "도래 + 목줄",
+                3 => "반유동",
+                4 => "전유동",
+                5 => "막대찌 반유동",
                 _ => "찌",
             };
         }
@@ -778,6 +802,30 @@ namespace ClimbGames.ProjectF
                 settleTime = Time.fixedTime - settleStart - settleQuietTime;
         }
 
+        // 반유동: 가장 무거운 장비가 수면에 닿은 때부터 구멍찌가 찌멈춤에 닿을 때(남은 줄 5mm 안)까지의 시간
+        void UpdateStopper()
+        {
+            if (stopperTime >= 0f || waterEnterTime < 0f)
+                return;
+
+            float stopper = rig.GetItemWantedDistance(RigItemKind.Bobber);
+            float bobber = rig.GetItemDistance(RigItemKind.Bobber);
+            if (IsBobberSliding() && stopper >= 0f && bobber >= 0f && stopper - bobber <= StopperReachTolerance)
+                stopperTime = Time.fixedTime - waterEnterTime;
+        }
+
+        // 찌가 줄을 따라 미끄러지는 구멍찌인지
+        bool IsBobberSliding()
+        {
+            var equipments = rig.Equipments;
+            for (int i = 0; i < equipments.Count; i++)
+            {
+                if (equipments[i] is FishingBobber bobber && bobber.Attachment != null)
+                    return bobber.Attachment.IsSliding;
+            }
+            return false;
+        }
+
         // 가라앉는 장비 가운데 가장 무거운 것이 수면에 닿은 때부터 바닥에 닿을 때까지의 시간
         void UpdateSink()
         {
@@ -821,7 +869,7 @@ namespace ClimbGames.ProjectF
             GUILayout.BeginArea(new Rect(10f, 10f, 430f, Screen.height - 20f), GUI.skin.box);
 
             GUILayout.Label("채비");
-            int selected = GUILayout.Toolbar(setupIndex, new[] { "찌", "봉돌", "도래 + 목줄" });
+            int selected = GUILayout.SelectionGrid(setupIndex, new[] { "찌", "봉돌", "도래 + 목줄", "반유동", "전유동", "막대찌 반유동" }, 3);
             if (selected != setupIndex)
                 SelectSetup(selected);
 
@@ -882,7 +930,9 @@ namespace ClimbGames.ProjectF
             if (bobberDistance >= 0f)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label($"찌 위치 {bobberDistance:F2} m", GUILayout.Width(150f));
+                // 구멍찌는 버튼이 찌멈춤(수심)을 옮김
+                float wanted = rig.GetItemWantedDistance(RigItemKind.Bobber);
+                GUILayout.Label(IsBobberSliding() ? $"찌 {bobberDistance:F2} / 멈춤 {(wanted >= 0f ? wanted.ToString("F2") : "-")} m" : $"찌 위치 {bobberDistance:F2} m", GUILayout.Width(150f));
                 if (GUILayout.Button("0.5"))
                     SetBobberDistance(0.5f);
                 if (GUILayout.Button("1.0"))

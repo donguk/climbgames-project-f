@@ -33,13 +33,17 @@ namespace ClimbGames.ProjectF
         // position 노드 위치, toUpper 위쪽 노드 방향, toLower 아래쪽 노드 방향 (없으면 zero), bodyAxis 노드에 붙은 경첩 몸체의 축 (꼬리 → 머리, 없으면 zero)
         internal virtual void Follow(Vector3 position, Vector3 toUpper, Vector3 toLower, Vector3 bodyAxis, float deltaTime)
         {
-            Vector3 upper = SafeNormalize(toUpper);
-            Vector3 direction = SafeNormalize(upper - SafeNormalize(toLower));
-            if (direction == Vector3.zero)
-                direction = upper;
-
+            Vector3 direction = GetLineDirection(toUpper, toLower);
             float maxAngle = hasPose && deltaTime > 0f ? MaxTurnSpeed * deltaTime : 360f;
             Place(position, direction, Vector3.zero, Vector3.up, maxAngle);
+        }
+
+        // 노드에서 줄 방향 (로드 쪽): 위쪽 줄 방향과 아래쪽 줄 반대 방향의 평균. 정할 수 없으면 zero
+        protected static Vector3 GetLineDirection(Vector3 toUpper, Vector3 toLower)
+        {
+            Vector3 upper = SafeNormalize(toUpper);
+            Vector3 direction = SafeNormalize(upper - SafeNormalize(toLower));
+            return direction != Vector3.zero ? direction : upper;
         }
 
         // 모델 로컬의 점 nodePoint 가 position 에, 축 axis 가 direction 을 향하게 놓음 (direction 이 zero 면 회전은 그대로)
@@ -62,7 +66,7 @@ namespace ClimbGames.ProjectF
             hasPose = true;
         }
 
-        static Vector3 SafeNormalize(Vector3 value)
+        protected static Vector3 SafeNormalize(Vector3 value)
         {
             if (value.IsFinite() == false)
                 return Vector3.zero;

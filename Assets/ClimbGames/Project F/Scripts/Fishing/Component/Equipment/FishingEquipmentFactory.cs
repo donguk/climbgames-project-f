@@ -89,6 +89,13 @@ namespace ClimbGames.ProjectF
                     continue;
                 }
 
+                if (item.kind == RigItemKind.Stopper)
+                {
+                    var stopper = Create<FishingStopper, RigItemData>(new FishingItemSpec(item.kind, item.specId), parent);
+                    isComplete &= Keep(stopper, stopper != null && rig.Attach(stopper, item.distance));
+                    continue;
+                }
+
                 var equipment = Create<FishingItem, RigItemData>(new FishingItemSpec(item.kind, item.specId), parent);
                 isComplete &= Keep(equipment, equipment != null && rig.Attach(equipment, item.distance));
             }

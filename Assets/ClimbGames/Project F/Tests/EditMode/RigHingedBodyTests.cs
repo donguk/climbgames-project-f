@@ -920,5 +920,124 @@ namespace ClimbGames.ProjectF.Tests
             Assert.IsTrue(simulation.Nodes[2].IsOnGround, "봉돌이 땅에 닿음");
             Assert.Less(farthest, 0.001f, "5초 동안 움직인 최대 거리 (m)");
         }
+        // 알찌 (찌 프리팹 모델): 길이 40, 지름 30, 무게중심 12mm. 줄이 몸통을 지나 굽힘 강성은 없음
+        static RigHingedBody CreateEggFloat(float bendDamping, bool isLinePassing = false)
+        {
+            return new RigHingedBody("egg", FloatMass, 0.012f, RigShape.Stick(0.04f, 0.03f, FloatVolume, 0f, 0.04f), new RigMaterial(HeadFriction, 0f), 0f, bendDamping, isLinePassing);
+        }
+
+        // 물에 뜬 알찌는 줄이 당기지 않으면 기울여 놓아도 다시 섬 (둥근 몸통이 기울면 부력 중심이 잠긴 쪽으로 옮겨 감. 축 위에만 두면 67° 로 누웠음)
+        [Test]
+        public void EggFloat_TiltedOnWater_StandsUp([Values(5f, 30f, -30f, 80f)] float tilt)
+        {
+            var water = new FlatEnvironment();
+            water.SetWater(0f);
+            RigSimulation simulation = CreateSimulation(water);
+            RigHingedBody body = CreateEggFloat(0.001f);
+            AddConnector(simulation, new Vector3(0f, -0.01f, 0f), body);
+            body.SetDirection(Quaternion.AngleAxis(tilt, Vector3.right) * Vector3.up);
+
+            Run(simulation, 20f);
+
+            AssertFinite(simulation);
+            Assert.Less(Vector3.Angle(body.Direction, Vector3.up), 1f, "찌 축 · 위 방향 (°)");
+            float expected = (FloatMass + ConnectorMass) / RigFluid.WaterDensity / FloatVolume;
+            Assert.AreEqual(expected, body.Submersion, expected * 0.02f, "찌가 잠긴 비율");
+        }
+
+        // duration 초 동안 가장 크게 기운 각도 (°)
+        static float GetWidestTilt(RigSimulation simulation, RigHingedBody body, float duration)
+        {
+            float widest = 0f;
+            int steps = Mathf.RoundToInt(duration / StepTime);
+            for (int i = 0; i < steps; i++)
+            {
+                simulation.Step(StepTime);
+                widest = Mathf.Max(widest, Vector3.Angle(body.Direction, Vector3.up));
+            }
+            return widest;
+        }
+
+        // 감쇠가 없어도 물 위에서 까딱이는 폭이 커지지 않음 (잠긴 비율 · 부력 중심이 한 모양에서 나와 에너지를 넣지 않음)
+        [Test]
+        public void EggFloat_RockingOnWater_DoesNotGrow([Values(10f, 40f)] float tilt)
+        {
+            var water = new FlatEnvironment();
+            water.SetWater(0f);
+            RigSimulation simulation = CreateSimulation(water);
+            RigHingedBody body = CreateEggFloat(0f);
+            AddConnector(simulation, new Vector3(0f, -0.017f, 0f), body);
+            body.SetDirection(Quaternion.AngleAxis(tilt, Vector3.right) * Vector3.up);
+
+            float first = GetWidestTilt(simulation, body, 10f);
+            Run(simulation, 10f);
+            float last = GetWidestTilt(simulation, body, 10f);
+
+            AssertFinite(simulation);
+            Assert.Less(first, tilt + 5f, "처음 10초 동안 가장 크게 기운 각도 (°)");
+            Assert.Less(last, first, "20 ~ 30초에 가장 크게 기운 각도 (°)");
+        }
+
+        // 노드마다 일정한 힘 (추 대신 줄을 정한 장력으로 당김)
+        class ConstantPull : IRigForce
+        {
+            public RigNode upper;
+            public RigNode lower;
+            public Vector3 upperForce;
+            public Vector3 lowerForce;
+
+            public void Apply(RigSimulation simulation, float deltaTime)
+            {
+                upper.AddForce(upperForce);
+                lower.AddForce(lowerForce);
+            }
+            public IRigForce Clone() => new ConstantPull { upperForce = upperForce, lowerForce = lowerForce };
+        }
+
+        // 전유동에서 수중찌가 바닥에 닿은 자세: 위 줄이 머리를 로드 쪽으로, 아래 줄이 꼬리를 바닥 쪽으로 약 0.5g 의 힘으로 당김
+        // 기울기는 타원체를 잘라 구한 토크 균형 값과 같음 (실제 알찌도 이만큼 기움)
+        // 굽힘 감쇠는 멈추는 데 걸리는 시간만 바꾸고 멈춘 각도는 바꾸지 않음
+        [Test]
+        public void EggFloat_PulledByBothLines_TiltsAsRealShape([Values(0.0001f, 0.001f, 0.003f)] float bendDamping)
+        {
+            const float pullerMass = 0.001f;
+            Vector3 toUpper = new Vector3(0f, 0.2f, -0.98f).normalized;
+            Vector3 toLower = new Vector3(0f, -0.7f, 0.714f).normalized;
+            const float upperTension = 0.0055f;
+            float lowerTension = upperTension * toUpper.z / -toLower.z;     // 옆으로 밀려나지 않게 가로 힘을 맞춤
+            var water = new FlatEnvironment();
+            water.SetWater(0f);
+            var simulation = new RigSimulation { Environment = water };
+            simulation.AddForce(new GravityForce(Down));
+            simulation.AddForce(new HingedBodyForce(Down));
+            RigNode upper = simulation.AddNode("upper", pullerMass, new Vector3(0f, -0.017f, 0f) + toUpper);
+            RigHingedBody body = CreateEggFloat(bendDamping, true);
+            RigNode hole = simulation.AddNode("hole", ConnectorMass, new Vector3(0f, -0.017f, 0f));
+            RigNode lower = simulation.AddNode("lower", pullerMass, new Vector3(0f, -0.017f, 0f) + toLower);
+            simulation.AttachHingedBody(hole, body);
+            simulation.AddSpan(upper, hole, 1f, LineStiffness, 1f);
+            simulation.AddSpan(hole, lower, 1f, LineStiffness, 1f);
+            hole.SetSliding(true, 1f);
+            simulation.AddForce(new ConstantPull
+            {
+                upper = upper, lower = lower,
+                upperForce = toUpper * upperTension - Down * pullerMass,
+                lowerForce = toLower * lowerTension - Down * pullerMass
+            });
+            body.SetDirection(Vector3.up);
+
+            Run(simulation, 40f);
+            float sum = 0f;
+            for (int i = 0; i < 250; i++)
+            {
+                simulation.Step(StepTime);
+                sum += Vector3.Angle(body.Direction, Vector3.up);
+            }
+
+            AssertFinite(simulation);
+            Assert.Less(body.Direction.z, 0f, "로드 쪽으로 기움");
+            Assert.AreEqual(24.5f, sum / 250f, 1f, "기울기 (°, 5초 평균)");
+        }
+
     }
 }

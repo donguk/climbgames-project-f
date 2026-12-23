@@ -27,6 +27,7 @@ namespace ClimbGames.ProjectF
         [SerializeField] private bool drawNodeLabels;
 
         private readonly List<(FishingLineItem item, int node)> nodeItems = new List<(FishingLineItem item, int node)>();  // 줄에 다는 장비와 그 노드 번호 (찌는 연결구와 같은 노드)
+        private readonly List<FishingStopper> stopperItems = new List<FishingStopper>();    // 노드 없이 줄 위 표시에 놓는 찌멈춤
 
         private readonly List<Vector3> renderHingedDirections = new List<Vector3>();   // 노드 순서, 이번 프레임에 보간한 경첩 몸체 축 (없으면 zero)
         private readonly List<Vector3> renderPositions = new List<Vector3>();   // 이번 프레임에 보간한 노드 위치
@@ -163,6 +164,7 @@ namespace ClimbGames.ProjectF
             if (line != null || leader != null)
             {
                 UpdateLineEnds();
+                ApplyStoppers(Time.deltaTime);
                 if (line != null)
                 {
                     line.Apply(renderPositions, renderRestLengths, current, poleTip, Environment, renderPointPositions, lineUpperEnds, lineLowerEnds);
@@ -277,6 +279,7 @@ namespace ClimbGames.ProjectF
             ClearHandling();
             tackle.ClearSimulation();
             nodeItems.Clear();
+            stopperItems.Clear();
             renderHingedDirections.Clear();
             renderPositions.Clear();
             renderRestLengths.Clear();
@@ -315,15 +318,24 @@ namespace ClimbGames.ProjectF
 
             int spanCount = Simulation.Spans.Count;
             nodeItems.Clear();
+            stopperItems.Clear();
             lineBreakNodes.Clear();
             leaderSpan = spanCount;
             for (int i = 0; i < equipments.Count; i++)
             {
+                if (equipments[i] is FishingStopper stopper)
+                {
+                    stopperItems.Add(stopper);
+                    continue;
+                }
+
                 if (equipments[i] is FishingLineItem item)
                 {
                     int node = IndexOfNode(item.Attachment.Node);
                     nodeItems.Add((item, node));
-                    if (item.SplitsLine && node > 0 && lineBreakNodes.Contains(node) == false)
+                    // 구멍찌도 끊음: 로드 쪽 줄은 위 구멍에서 끝나고 바늘 쪽 줄은 꼬리(노드)에서 시작
+                    bool splits = item.SplitsLine || (item is FishingBobber bobber && bobber.IsLinePassing);
+                    if (splits && node > 0 && lineBreakNodes.Contains(node) == false)
                         lineBreakNodes.Add(node);
                     // 목줄은 가장 아래 도래 아래 구간부터 (물리의 RigTackle.ApplyLines 와 같은 규칙)
                     if (leader != null && item is FishingItem swivel && swivel.Data.kind == RigItemKind.Swivel && node >= 1 && node < spanCount)
@@ -537,6 +549,10 @@ namespace ClimbGames.ProjectF
                 if (item == null || node < 1 || node >= renderPositions.Count)
                     continue;
 
+                // 미끄러지는 장비의 거리는 물리가 정한 지금 자리: 인스펙터에 보임 (고친 값이 있으면 그대로)
+                if (item.IsChanged == false && item.Attachment != null && item.Attachment.IsSliding)
+                    item.Distance = item.Attachment.Distance;
+
                 Vector3 position = renderPositions[node];
                 Vector3 toUpper = renderPositions[node - 1] - position;
                 Vector3 toLower = node + 1 < renderPositions.Count ? renderPositions[node + 1] - position : Vector3.zero;
@@ -568,7 +584,96 @@ namespace ClimbGames.ProjectF
                     lineUpperEnds[node] = item.LowerTie.position;
                 if (item.UpperTie != null && item.UpperTie.position.IsFinite())
                     lineLowerEnds[node - 1] = item.UpperTie.position;
+                // 구멍찌: 로드 쪽 줄이 위 구멍으로 들어가 몸통을 지나 꼬리(노드)로 나옴 (몸통 안 줄은 가려짐)
+                if (item is FishingBobber bobber && bobber.IsLinePassing && bobber.LineHole.position.IsFinite())
+                    lineLowerEnds[node - 1] = bobber.LineHole.position;
             }
+        }
+
+        // 찌멈춤: 표시 거리(바늘에서의 줄 길이)의 화면 줄 위 자리에 놓음. 풀린 줄보다 멀면(로드 안 · 스풀 위) 숨김
+        void ApplyStoppers(float deltaTime)
+        {
+            for (int i = 0; i < stopperItems.Count; i++)
+            {
+                FishingStopper stopper = stopperItems[i];
+                if (stopper == null || stopper.Attachment == null)
+                    continue;
+
+                bool isOnLine = FindLinePoint(tackle.GetCurrentDistance(stopper.Attachment), out Vector3 position, out Vector3 toUpper);
+                stopper.SetVisible(isOnLine);
+                if (isOnLine)
+                    stopper.Follow(position, toUpper, Vector3.zero, Vector3.zero, deltaTime);
+            }
+        }
+
+        // 바늘에서 줄 길이 distance(m) 인 화면 줄 위 점과 그 자리의 로드 쪽 방향. 풀린 줄보다 멀면 false
+        // 구간 안에서는 화면 줄 꺾은선(아래 끝 → 줄 점 → 위 끝)의 길이 비율로 (줄 점 사이 조각 줄 길이는 거의 같음)
+        bool FindLinePoint(float distance, out Vector3 position, out Vector3 toUpper)
+        {
+            position = Vector3.zero;
+            toUpper = Vector3.zero;
+            int spanCount = Mathf.Min(renderRestLengths.Count, Mathf.Min(lineUpperEnds.Count, lineLowerEnds.Count));
+            if (float.IsFinite(distance) == false || distance < 0f || spanCount == 0)
+                return false;
+
+            var starts = current.PointStarts;
+            var counts = current.PointCounts;
+            var holes = current.HoleLengths;
+            float below = 0f;      // 구간 i 아래 끝에서 바늘까지 줄 길이 (m)
+            for (int i = spanCount - 1; i >= 0; i--)
+            {
+                // 구간 아래 끝이 구멍찌면 몸통 안 줄까지 (화면 줄은 위 구멍에서 시작)
+                below += i < holes.Count ? holes[i] : 0f;
+                float length = Mathf.Max(0f, renderRestLengths[i]);
+                if (distance > below + length && i > 0)
+                {
+                    below += length;
+                    continue;
+                }
+                if (distance > below + length)
+                    return false;
+
+                int start = i < starts.Count ? starts[i] : 0;
+                int count = i < counts.Count && start + counts[i] <= renderPointPositions.Count ? counts[i] : 0;
+                float ratio = length > 1e-6f ? Mathf.Clamp01((distance - below) / length) : 0f;
+                return FindPolylinePoint(lineLowerEnds[i], start, count, lineUpperEnds[i], ratio, out position, out toUpper);
+            }
+            return false;
+        }
+
+        // 아래 끝 → 줄 점(뒤에서부터) → 위 끝 꺾은선에서 길이 비율 ratio 인 점
+        bool FindPolylinePoint(Vector3 lower, int start, int count, Vector3 upper, float ratio, out Vector3 position, out Vector3 toUpper)
+        {
+            float total = 0f;
+            Vector3 from = lower;
+            for (int k = count; k >= 0; k--)
+            {
+                Vector3 to = k > 0 ? renderPointPositions[start + k - 1] : upper;
+                total += Vector3.Distance(from, to);
+                from = to;
+            }
+
+            position = lower;
+            toUpper = upper - lower;
+            if (total <= 1e-6f || float.IsFinite(total) == false)
+                return position.IsFinite();
+
+            float remain = ratio * total;
+            from = lower;
+            for (int k = count; k >= 0; k--)
+            {
+                Vector3 to = k > 0 ? renderPointPositions[start + k - 1] : upper;
+                float piece = Vector3.Distance(from, to);
+                if (remain <= piece || k == 0)
+                {
+                    position = piece > 1e-6f ? Vector3.Lerp(from, to, Mathf.Clamp01(remain / piece)) : from;
+                    toUpper = to - from;
+                    return position.IsFinite();
+                }
+                remain -= piece;
+                from = to;
+            }
+            return position.IsFinite();
         }
 
         static float GetRenderRatio()
@@ -590,7 +695,7 @@ namespace ClimbGames.ProjectF
             {
                 RigSpan segment = segments[i];
                 Gizmos.color = segment.IsTaut ? Color.red : Color.green;
-                Gizmos.DrawLine(segment.Upper.Position, segment.Lower.Position);
+                Gizmos.DrawLine(segment.Upper.Position, segment.LowerPosition);     // 구멍찌면 위 구멍까지
             }
 
             Color orange = new Color(1f, 0.5f, 0f);

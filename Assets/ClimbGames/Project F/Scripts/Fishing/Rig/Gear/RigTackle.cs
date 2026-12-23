@@ -9,6 +9,9 @@ namespace ClimbGames.ProjectF
     // - 뼈대는 로드 + 줄: 둘 다 있을 때만 Build 로 시뮬레이션(팁 — 줄 끝)이 생기고, 하나를 떼면 사라짐. 나머지 장비 목록은 남음
     // - 줄 끝 노드는 늘 있음: 값 = 바늘(없으면 맨줄 끝) + 물고기. 바늘과 물고기가 같은 노드 값을 서로 덮지 않게 ApplyEnd 한 곳에서만 정함
     // - 줄 위 장비는 목표 거리를 가지며 순서가 바뀌지 않음 (이웃을 넘지 않게 자름). 달 때 줄 길이는 늘리지 않고, 목표 자리까지는 Slide 로 미끄러짐
+    // - 미끄러지는 장비(구멍찌 연결구 · 수중찌)는 목표 거리가 없음: 자리는 장력 · 마찰 · 찌멈춤이 정하고(RigSlider), 거리는 Slide 가 지금 자리로 맞춤
+    //   고정 장비가 바늘에서 멀어지는데 바로 위 미끄러지는 장비에 막히면 그 장비를 밀어 올림
+    // - 찌멈춤은 노드가 아니라 줄 위 표시 (stoppers, RigLineMark): 거리 = 표시 자리, 줄 길이 · 장비 순서와 상관없음
     // 데이터는 복사해서 가지므로, 넘긴 쪽이 값을 바꾸면 Set... 을 다시 불러야 함
     public class RigTackle
     {
@@ -20,8 +23,10 @@ namespace ClimbGames.ProjectF
         private const float TipNodeMass = 0.01f;        // 처음 값 (kg): 로드 모델이 로드 값으로 다시 정함
         private const float LineAxialDamping = 1f;      // 줄의 길이 방향 감쇠 (N·s)
         private const float SlideTolerance = 1e-5f;     // 이보다 작은 위치 차(m)는 맞은 것으로 봄
+        private const float StopperTolerance = 1e-3f;   // 미끄러지는 장비가 찌멈춤보다 이만큼(m) 넘어와 있어도 그 찌멈춤을 위 멈춤으로 봄 (RigSlider 와 같은 값)
 
-        private readonly List<RigAttachment> attachments = new List<RigAttachment>();     // 줄 위 장비 (팁에서 가까운 순 = 목표 거리가 큰 순). 바늘 · 찌는 없음
+        private readonly List<RigAttachment> attachments = new List<RigAttachment>();     // 줄 위 장비 (팁에서 가까운 순 = 목표 거리가 큰 순). 바늘 · 찌 · 찌멈춤은 없음
+        private readonly List<RigAttachment> stoppers = new List<RigAttachment>();        // 찌멈춤 (단 순서)
         private RigAttachment hook;
         private RodSettings rod;
         private bool hasRod;
@@ -34,6 +39,7 @@ namespace ClimbGames.ProjectF
         private bool isTipFixed;                // 로드 값이 맞지 않아 팁을 위치 고정 노드로 둠
         private EndPullForce endPull;
         private FishThrustForce fishThrust;
+        private CastGuideForce castGuide;
 
         private bool hasLoad;                   // 줄 끝에 물고기가 걸림
         private float loadMass;
@@ -51,8 +57,11 @@ namespace ClimbGames.ProjectF
         // 시뮬레이션이 있는 동안만 있음
         public EndPullForce EndPull => endPull;
         public FishThrustForce FishThrust => fishThrust;
+        public CastGuideForce CastGuide => castGuide;
         // 줄 위 장비 (팁에서 가까운 순). 바늘은 Hook, 찌는 연결구의 Child
         public IReadOnlyList<RigAttachment> Attachments => attachments;
+        // 찌멈춤 (줄 위 표시, 단 순서)
+        public IReadOnlyList<RigAttachment> Stoppers => stoppers;
         public RigAttachment Hook => hook;
         public bool HasRod => hasRod;
         public bool HasReel => reel != null;
@@ -148,8 +157,10 @@ namespace ClimbGames.ProjectF
             simulation.AddForce(new HingedBodyForce(gravity));
             endPull = new EndPullForce();
             fishThrust = new FishThrustForce();
+            castGuide = new CastGuideForce(gravity);
             simulation.AddForce(endPull);
             simulation.AddForce(fishThrust);
+            simulation.AddForce(castGuide);
 
             // 로드: 팁 노드를 휘지 않은 팁 위치(앵커)에 놓고 스프링으로 묶음
             tip = simulation.AddNode(TipNodeName, TipNodeMass, anchor);
@@ -159,7 +170,9 @@ namespace ClimbGames.ProjectF
 
             // 팁 → 장비 → 줄 끝
             Vector3 down = gravity.sqrMagnitude > 1e-6f ? gravity.normalized : Vector3.down;
-            float length = FarthestDistance + Mathf.Max(MinTipLength, MathUtility.OrDefault(lineLength, 0f) - FarthestDistance);
+            // 가장 위 장비가 구멍찌면 팁 구간에 몸통 안에 들어갈 줄까지 있어야 함
+            float tipLength = MinTipLength + (attachments.Count > 0 ? GetHoleLength(attachments[0]) : 0f);
+            float length = FarthestDistance + Mathf.Max(tipLength, MathUtility.OrDefault(lineLength, 0f) - FarthestDistance);
             RigNode upper = tip;
             float upperDistance = length;           // 위 노드에서 줄 끝까지 줄 길이
             for (int i = 0; i < attachments.Count; i++)
@@ -173,6 +186,8 @@ namespace ClimbGames.ProjectF
             }
             RigNode end = simulation.AddNode(EndNodeName, BareEndMass, anchor + down * length);
             simulation.AddSpan(upper, end, upperDistance, line.Stiffness, LineAxialDamping);
+            for (int i = 0; i < stoppers.Count; i++)
+                stoppers[i].mark = simulation.AddMark(stoppers[i].distance);
 
             ApplyEnd();
             ApplyLines();
@@ -192,11 +207,20 @@ namespace ClimbGames.ProjectF
         // 시뮬레이션만 지움: 달린 장비는 그대로 (물고기는 풀림)
         public void ClearSimulation()
         {
+            // 찌멈춤이 장비를 밀던 중이면 다 밀린 자리로 기억: 다시 만들 때 표시보다 위에 놓이면 멈춤이 없어짐
+            for (int i = 0; i < attachments.Count; i++)
+            {
+                RigAttachment stopper = attachments[i].IsSliding ? FindStopperAbove(attachments[i]) : null;
+                if (stopper != null)
+                    LimitSliding(i, stopper.distance);
+            }
+
             simulation = null;
             tip = null;
             isTipFixed = false;
             endPull = null;
             fishThrust = null;
+            castGuide = null;
             hasLoad = false;
             gatherLength = 0f;
             for (int i = 0; i < attachments.Count; i++)
@@ -205,18 +229,31 @@ namespace ClimbGames.ProjectF
                 if (attachments[i].child != null)
                     attachments[i].child.body = null;
             }
+            for (int i = 0; i < stoppers.Count; i++)
+                stoppers[i].mark = null;
             if (hook != null)
                 hook.node = null;
         }
 
         // 장비 달고 떼기 ------------------------------------------------------
 
-        // 줄 위 장비(봉돌 · 도래 · 연결구)나 바늘을 닮. distance 바늘에서의 목표 거리 (m, 바늘은 무시)
+        // 줄 위 장비(봉돌 · 도래 · 연결구 · 수중찌), 찌멈춤이나 바늘을 닮. distance 바늘에서의 목표 거리 (m, 바늘은 무시)
+        // 미끄러지는 장비는 그 자리에 처음 놓이고, 찌멈춤은 그 자리에 줄 표시를 둠
         // 이미 바늘이 있는데 바늘을 달거나, 찌를 달거나(AttachBobber), 값이 없으면 null
         public RigAttachment Attach(RigItemData data, float distance)
         {
             if (data == null || data.kind == RigItemKind.Bobber)
                 return null;
+
+            if (data.kind == RigItemKind.Stopper)
+            {
+                var stopper = new RigAttachment(data.kind, data.Clone()) { isAttached = true };
+                stopper.distance = MathUtility.ClampFinite(distance, 0f, MaxItemDistance, 0f);
+                if (simulation != null)
+                    stopper.mark = simulation.AddMark(stopper.distance);
+                stoppers.Add(stopper);
+                return stopper;
+            }
 
             if (data.kind == RigItemKind.Hook)
             {
@@ -289,6 +326,16 @@ namespace ClimbGames.ProjectF
                 return true;
             }
 
+            if (attachment.IsMark)
+            {
+                if (stoppers.Remove(attachment) == false)
+                    return false;
+                simulation?.RemoveMark(attachment.mark);
+                attachment.mark = null;
+                attachment.isAttached = false;
+                return true;
+            }
+
             if (attachments.Contains(attachment) == false || (simulation != null && simulation.RemoveNode(attachment.node) == false))
                 return false;
 
@@ -318,14 +365,29 @@ namespace ClimbGames.ProjectF
             return true;
         }
 
-        // 바늘에서의 목표 거리 (m): 이웃 장비를 넘지 않게 자름. 찌는 연결구의 거리를 바꿈. 바늘이거나 값이 유한하지 않으면 false
+        // 바늘에서의 목표 거리 (m): 이웃 장비를 넘지 않게 자름. 찌는 연결구의 거리를 바꿈, 찌멈춤은 줄 표시를 옮김
+        // 찌멈춤을 거기 걸리는 찌보다 바늘 쪽으로 옮기면 찌가 줄을 따라 함께 밀림 (RigSlider). 아래 고정 장비 위에 미끄러지는 장비가 앉을 자리는 남김
+        // 바늘, 미끄러지는 장비(자리는 물리가 정함: 수심은 찌멈춤을 옮김), 유한하지 않은 값은 false
         public bool SetDistance(RigAttachment attachment, float distance)
         {
             if (attachment != null && attachment.parent != null)
                 attachment = attachment.parent;
+            if (attachment == null || float.IsFinite(distance) == false)
+                return false;
+
+            if (attachment.IsMark)
+            {
+                if (stoppers.Contains(attachment) == false)
+                    return false;
+                attachment.distance = Mathf.Clamp(distance, HoldStopped(attachment, out int top), MaxItemDistance);
+                attachment.mark?.SetDistance(attachment.distance);
+                if (simulation == null && top >= 0)
+                    LimitSliding(top, attachment.distance);     // 물리가 없으면 밀 노드가 없으므로 자리를 바로 맞춤
+                return true;
+            }
 
             int index = attachments.IndexOf(attachment);
-            if (index < 0 || float.IsFinite(distance) == false)
+            if (index < 0 || attachment.IsSliding)
                 return false;
 
             attachment.distance = ClampDistance(index, distance);
@@ -338,6 +400,9 @@ namespace ClimbGames.ProjectF
             if (kind == RigItemKind.Hook)
                 return hook;
 
+            if (kind == RigItemKind.Stopper)
+                return stoppers.Count > 0 ? FindStopper(-1f) : null;
+
             for (int i = 0; i < attachments.Count; i++)
             {
                 if (attachments[i].Kind == kind)
@@ -346,6 +411,23 @@ namespace ClimbGames.ProjectF
                     return attachments[i].child;
             }
             return null;
+        }
+
+        // 미끄러지는 장비의 위 멈춤: 장비 지금 자리 위(바늘에서 더 먼 쪽) 가장 가까운 찌멈춤 (없으면 null)
+        // 바늘 쪽으로 옮겨져 장비를 밀고 있는 찌멈춤(RigNode.stopMark)도 봄
+        public RigAttachment FindStopperAbove(RigAttachment attachment)
+        {
+            if (attachment == null)
+                return null;
+
+            RigAttachment nearest = FindStopper(GetCurrentDistance(attachment) - StopperTolerance);
+            RigLineMark stopMark = attachment.Node?.stopMark;
+            for (int i = 0; i < stoppers.Count && stopMark != null; i++)
+            {
+                if (stoppers[i].mark == stopMark && (nearest == null || GetCurrentDistance(stoppers[i]) < GetCurrentDistance(nearest)))
+                    nearest = stoppers[i];
+            }
+            return nearest;
         }
 
         // 물고기 --------------------------------------------------------------
@@ -387,15 +469,18 @@ namespace ClimbGames.ProjectF
             return GetWantedDistance(attachment.Distance);
         }
 
-        // 지금 바늘에서의 줄 길이 (m). 물리가 없으면 목표 거리
+        // 지금 바늘에서의 줄 길이 (m). 물리가 없으면 목표 거리, 찌멈춤은 표시 자리
         public float GetCurrentDistance(RigAttachment attachment)
         {
+            if (attachment.IsMark)
+                return attachment.mark != null ? attachment.mark.Distance : attachment.distance;
             return simulation != null && attachment.Node != null ? GetLengthBelow(simulation, attachment.Node) : attachment.Distance;
         }
 
         // 장비를 있을 자리로 최대 step(m) 만큼 미끄러뜨림. 하나라도 움직였으면 true
         // keepTaut: 손이 잡아 줄이 팽팽할 때. 노드도 줄을 따라 함께 옮김 (줄 길이만 옮기면 장비가 끌려가다 지나쳐 줄이 남음)
         // 아니면 줄 길이만: 어느 쪽이 움직일지는 무게 · 부력이 정함 (물에 뜬 찌는 그대로 있고 봉돌이 오르내림)
+        // 미끄러지는 장비는 옮기지 않고 거리를 지금 자리로 맞춤 (고정 장비가 바늘에서 멀어지다 막히면 밀어 올림: MakeRoom)
         public bool Slide(float step, bool keepTaut)
         {
             if (simulation == null || MathUtility.IsPositive(step) == false)
@@ -404,6 +489,9 @@ namespace ClimbGames.ProjectF
             bool hasSlid = false;
             for (int i = 0; i < attachments.Count; i++)
             {
+                if (attachments[i].IsSliding)
+                    continue;
+
                 // 바늘에서의 거리가 줄어드는 쪽이 ShiftLength 의 양수 (노드가 바늘 쪽으로)
                 RigNode node = attachments[i].node;
                 float difference = GetLengthBelow(simulation, node) - GetWantedDistance(attachments[i]);
@@ -411,14 +499,45 @@ namespace ClimbGames.ProjectF
                     continue;
 
                 float amount = Mathf.Clamp(difference, -step, step);
+                if (amount < 0f)
+                    MakeRoom(i, -amount);
                 float moved = keepTaut ? simulation.SlideNode(node, amount) : simulation.ShiftLength(node, amount);
                 hasSlid |= moved != 0f;
             }
+
+            SyncSliding();
             return hasSlid;
+        }
+
+        // 팁에 가장 가까운 장비의 위 끝에서 바늘까지 줄 길이 (m). 미끄러지는 장비는 아래 고정 장비(없으면 줄 끝) 위에 다 앉았을 때 길이. 장비가 없으면 0
+        // 매달린 채비는 이 자세로 멈춤 (오버헤드 대기의 줄 길이를 정함)
+        public float GetSeatedLength()
+        {
+            if (simulation == null || attachments.Count == 0)
+                return 0f;
+
+            int below = 0;
+            while (below < attachments.Count && attachments[below].IsSliding)
+                below++;
+            return GetSeatedLength(0, below, below < attachments.Count ? GetCurrentDistance(attachments[below]) : 0f);
+        }
+
+        // 미끄러지는 장비의 거리를 지금 자리로 (이웃 장비 자르기 · 다는 순서 · 가장 먼 거리가 지금 자리를 봄)
+        public void SyncSliding()
+        {
+            if (simulation == null)
+                return;
+
+            for (int i = 0; i < attachments.Count; i++)
+            {
+                if (attachments[i].IsSliding && attachments[i].node != null)
+                    attachments[i].distance = GetLengthBelow(simulation, attachments[i].node);
+            }
         }
 
         // 장비 사이 줄을 목표 거리 차이만큼 풂 (모아 둔 장비를 던지기 전). 미끄러짐을 기다리지 않고 바로 늘림: 비행 중 줄 길이가 바뀌면 계획한 궤적과 달라짐
         // target 은 이 채비의 시뮬레이션이나 그 복제본. 손 노드를 뺀 뒤에 불러야 함 (Spans[k] (k ≥ 1) 가 k 번째 장비 위 · 아래 사이 줄)
+        // 미끄러지는 장비에 붙은 구간은 그대로 (반유동 채비는 장비가 모인 채 날아가고, 착수 뒤 수중찌가 줄을 끌어내림)
         public void SpreadAttachments(RigSimulation target)
         {
             if (target == null || target.Spans.Count != attachments.Count + 1)
@@ -427,6 +546,9 @@ namespace ClimbGames.ProjectF
             var spans = target.Spans;
             for (int i = 1; i < spans.Count; i++)
             {
+                if (attachments[i - 1].IsSliding || (i < attachments.Count && attachments[i].IsSliding))
+                    continue;
+
                 float lower = i < attachments.Count ? attachments[i].distance : 0f;
                 float length = attachments[i - 1].distance - lower;
                 if (length > spans[i].RestLength)
@@ -434,7 +556,7 @@ namespace ClimbGames.ProjectF
             }
         }
 
-        // node 에서 줄 끝까지 줄 길이 (m)
+        // node 에서 줄 끝까지 줄 길이 (m). 사이에 줄이 몸통을 지나는 찌가 있으면 몸통 안 줄까지
         public static float GetLengthBelow(RigSimulation target, RigNode node)
         {
             float length = 0f;
@@ -444,7 +566,7 @@ namespace ClimbGames.ProjectF
             {
                 isBelow |= spans[i].Upper == node;
                 if (isBelow)
-                    length += spans[i].RestLength;
+                    length += spans[i].RestLength + spans[i].Lower.HoleLength;
             }
             return length;
         }
@@ -494,6 +616,7 @@ namespace ClimbGames.ProjectF
             attachment.node.SetMass(data.Mass);
             attachment.node.SetShape(data.Shape);
             attachment.node.SetMaterial(data.Material);
+            attachment.node.SetSliding(data.isSliding, data.SlideFriction);
             if (attachment.child != null)
                 ApplyBody(attachment.child);     // 연결 굽힘 값은 연결구가 가짐
         }
@@ -519,7 +642,8 @@ namespace ClimbGames.ProjectF
         {
             var data = (BobberData)attachment.data;
             var connector = (ConnectorData)attachment.parent.data;
-            attachment.body = new RigHingedBody(data.name, data.Mass, data.CenterOfMass, data.Shape, data.Material, connector.BendStiffness, connector.BendDamping);
+            float link = connector.LinkLength;
+            attachment.body = new RigHingedBody(data.name, data.Mass, link + data.CenterOfMass, data.GetShape(link), data.Material, data.BendStiffness, data.BendDamping, connector.IsLinePassing);
             if (simulation.AttachHingedBody(attachment.parent.node, attachment.body))
                 attachment.body.SetDirection(direction);
         }
@@ -531,7 +655,8 @@ namespace ClimbGames.ProjectF
 
             var data = (BobberData)attachment.data;
             var connector = (ConnectorData)attachment.parent.data;
-            attachment.body.Configure(data.Mass, data.CenterOfMass, data.Shape, data.Material, connector.BendStiffness, connector.BendDamping);
+            float link = connector.LinkLength;
+            attachment.body.Configure(data.Mass, link + data.CenterOfMass, data.GetShape(link), data.Material, data.BendStiffness, data.BendDamping, connector.IsLinePassing);
         }
 
         // parent 에 매달린 장비를 놓음 (없으면 그대로)
@@ -569,16 +694,128 @@ namespace ClimbGames.ProjectF
             return simulation.InsertNode(span, attachment.Name, BareEndMass, upperLength);
         }
 
+        // index 장비를 바늘에서 need(m) 만큼 멀리 옮길 자리를 위 구간에 만듦: 위 구간에 자리가 모자라고 위 이웃이 미끄러지는 장비면
+        // 모자란 만큼 그 장비를 줄을 따라 밀어 올림 (그 장비도 막히면 그 위 미끄러지는 장비부터). 도래를 올리면 그 위에 앉은 수중찌 · 찌가 함께 올라감
+        void MakeRoom(int index, float need)
+        {
+            if (index <= 0 || (need > 0f) == false)
+                return;
+
+            RigAttachment upper = attachments[index - 1];
+            RigSpan span = FindSpanBelow(upper.node);
+            if (upper.IsSliding == false || span == null)
+                return;
+
+            float push = need - (span.RestLength - RigSpan.MinLength);
+            // 찌멈춤을 넘어 밀지 않음 (매듭은 찌 구멍을 지나지 못함)
+            RigAttachment stopper = FindStopperAbove(upper);
+            if (stopper != null)
+                push = Mathf.Min(push, GetCurrentDistance(stopper) - GetCurrentDistance(upper) - upper.node.HoleLength);
+            if ((push > 0f) == false)
+                return;
+
+            MakeRoom(index - 1, push);
+            simulation.ShiftLength(upper.node, -push);
+        }
+
+        // 찌멈춤을 옮기기 전: 거기 걸리는 미끄러지는 장비가 이 찌멈춤을 위 멈춤으로 기억하게 하고, 찌멈춤이 갈 수 있는 가장 가까운 거리(m)를 돌려줌
+        // = 그 장비들 아래 첫 고정 장비(없으면 줄 끝) + 사이에 앉을 장비마다 줄 길이 하한. 걸리는 장비가 없으면 0
+        // 고정 장비가 아직 올라가는 중이면 목표 거리를 봄. 그래도 지금 자리보다 깊게 밀어내지는 않음. top 걸리는 장비 가운데 가장 위 (없으면 -1)
+        float HoldStopped(RigAttachment stopper, out int top)
+        {
+            top = -1;
+            for (int i = 0; i < attachments.Count; i++)
+            {
+                if (attachments[i].IsSliding == false || FindStopperAbove(attachments[i]) != stopper)
+                    continue;
+
+                if (attachments[i].node != null)
+                    attachments[i].node.stopMark = stopper.mark;
+                if (top < 0)
+                    top = i;
+            }
+            if (top < 0)
+                return 0f;
+
+            int below = top + 1;
+            while (below < attachments.Count && attachments[below].IsSliding)
+                below++;
+            float lower = below < attachments.Count ? Mathf.Max(attachments[below].distance, GetCurrentDistance(attachments[below])) : 0f;
+            return Mathf.Min(GetSeatedLength(top, below, lower), stopper.distance);
+        }
+
+        // top ~ below 앞까지 이어진 미끄러지는 장비가 below 장비(바늘에서 lower(m), 없으면 줄 끝) 위에 다 앉았을 때 top 장비 위 끝까지 줄 길이 (m)
+        // = lower + 장비마다 줄 길이 하한 + 몸통 길이 (줄이 몸통을 지나는 찌는 위 구멍이 위 끝)
+        float GetSeatedLength(int top, int below, float lower)
+        {
+            float length = lower + RigSpan.MinLength * (below - top);
+            for (int i = top; i <= below && i < attachments.Count; i++)
+                length += GetHoleLength(attachments[i]);
+            return length;
+        }
+
+        // 줄이 몸통을 지나는 찌를 매단 연결구면 몸통 안에 들어가는 줄 길이 (m), 아니면 0
+        static float GetHoleLength(RigAttachment attachment)
+        {
+            return attachment.IsLinePassing && attachment.child != null && attachment.child.data is BobberData bobber ? bobber.Shape.Length : 0f;
+        }
+
+        // index 부터 이어진 미끄러지는 장비의 기억한 자리를 limit(m, 바늘에서) 안으로. 아래 장비는 줄 길이 하한만큼씩 더 아래
+        void LimitSliding(int index, float limit)
+        {
+            for (int i = index; i < attachments.Count && attachments[i].IsSliding; i++)
+            {
+                attachments[i].distance = Mathf.Min(attachments[i].distance, limit);
+                limit = attachments[i].distance - RigSpan.MinLength;
+            }
+        }
+
+        // node 가 위 끝인 구간 (없으면 null)
+        RigSpan FindSpanBelow(RigNode node)
+        {
+            if (node == null)
+                return null;
+
+            var spans = simulation.Spans;
+            for (int i = 0; i < spans.Count; i++)
+            {
+                if (spans[i].Upper == node)
+                    return spans[i];
+            }
+            return null;
+        }
+
+        // 바늘에서 distance(m) 보다 먼 찌멈춤 중 가장 가까운 것 (없으면 null)
+        RigAttachment FindStopper(float distance)
+        {
+            RigAttachment nearest = null;
+            for (int i = 0; i < stoppers.Count; i++)
+            {
+                float current = GetCurrentDistance(stoppers[i]);
+                if (current >= distance && (nearest == null || current < GetCurrentDistance(nearest)))
+                    nearest = stoppers[i];
+            }
+            return nearest;
+        }
+
         float GetWantedDistance(float distance)
         {
             return gatherLength > 0f ? gatherLength * Mathf.Clamp01(distance / gatherRange) : distance;
         }
 
-        // 위 · 아래 이웃 장비의 목표 거리 사이로 자름 (줄 길이 하한만큼 떨어짐). 사이가 그보다 좁으면 가운데
+        // 위 · 아래 이웃 고정 장비의 목표 거리 사이로 자름 (사이 장비마다 줄 길이 하한만큼 떨어짐). 사이가 그보다 좁으면 가운데
+        // 미끄러지는 이웃은 막지 않음: 사이에 들어갈 자리만 남기고, 고정 장비가 옮겨 갈 때 밀려남 (MakeRoom)
         float ClampDistance(int index, float distance)
         {
-            float upper = index > 0 ? attachments[index - 1].distance - RigSpan.MinLength : MaxItemDistance;
-            float lower = (index + 1 < attachments.Count ? attachments[index + 1].distance : 0f) + RigSpan.MinLength;
+            int above = index - 1;
+            while (above >= 0 && attachments[above].IsSliding)
+                above--;
+            int below = index + 1;
+            while (below < attachments.Count && attachments[below].IsSliding)
+                below++;
+
+            float upper = (above >= 0 ? attachments[above].distance : MaxItemDistance) - RigSpan.MinLength * (index - above);
+            float lower = (below < attachments.Count ? attachments[below].distance : 0f) + RigSpan.MinLength * (below - index);
             return upper >= lower ? Mathf.Clamp(distance, lower, upper) : (upper + lower) * 0.5f;
         }
 

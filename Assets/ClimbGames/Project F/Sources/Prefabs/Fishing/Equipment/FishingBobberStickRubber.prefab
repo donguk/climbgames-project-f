@@ -1,0 +1,267 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &8912687333025204978
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 9000334751269211658}
+  - component: {fileID: 5153330988743511523}
+  - component: {fileID: 5967404543889510302}
+  - component: {fileID: 40103039980065447}
+  m_Layer: 8
+  m_Name: FishingBobberStickRubber
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &9000334751269211658
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8912687333025204978}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2590806546897543690}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5153330988743511523
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8912687333025204978}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ef18c7166f1070041a8e1f94511633d7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.RigModelShape
+  tail: {x: 0, y: 0, z: 0}
+  axis: {x: 0, y: 1, z: 0}
+  length: 0.283
+  bodyStart: 0.075
+  bodyEnd: 0.17
+  centerOfMass: 0.108
+  diameter: 0.02
+--- !u!114 &5967404543889510302
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8912687333025204978}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb595c993f7dc0d4ea9da031aaa3ccb8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.FishingBobber
+  upperTie: {fileID: 0}
+  lowerTie: {fileID: 0}
+  distance: 0
+  data:
+    name: "\uACE0\uBB34 \uB9C9\uB300\uCC0C"
+    massG: 8
+    buoyancyG: 12
+    surfaceDamping: 0
+    bendStiffness: 0.5
+    bendDamping: 0.5
+    lengthMm: 283
+    bodyStartMm: 75
+    heightMm: 95
+    diameterMm: 20
+    centerOfMassMm: 108
+  lineHole: {fileID: 0}
+  bendTail: {fileID: 40103039980065447}
+--- !u!114 &40103039980065447
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8912687333025204978}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6b4a75716b75ce489d50928e7264bdf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.BobberTail
+  bones:
+  - {fileID: 2082454433337210465}
+  - {fileID: 8792313983856903233}
+  - {fileID: 4928870519966060540}
+  - {fileID: 8315475153081095610}
+  - {fileID: 7041046902049730229}
+  - {fileID: 628514094030646371}
+  - {fileID: 6120151051834175292}
+  - {fileID: 1917288107420650454}
+  - {fileID: 6371564282857979667}
+  length: 0.025
+--- !u!1001 &2629782974428136929
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 9000334751269211658}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -5255583174930538599, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: -3197436351629364415, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_AABB.m_Extent.x
+      value: 0.03175
+      objectReference: {fileID: 0}
+    - target: {fileID: -3197436351629364415, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_AABB.m_Extent.y
+      value: 0.051349994
+      objectReference: {fileID: 0}
+    - target: {fileID: -3197436351629364415, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_AABB.m_Extent.z
+      value: 0.03175
+      objectReference: {fileID: 0}
+    - target: {fileID: -3176857780256790006, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: -982408595612086268, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: -125910919580836506, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 442743221061091893, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 521430417360634288, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 539460024295122303, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_Name
+      value: Bobber_StickRubber_Model
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 2128448428040939984, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 2156892026601663569, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+--- !u!4 &628514094030646371 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 3226322891996735874, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+  m_PrefabInstance: {fileID: 2629782974428136929}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &1917288107420650454 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4532115248933195319, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+  m_PrefabInstance: {fileID: 2629782974428136929}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2082454433337210465 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4078151198705234816, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+  m_PrefabInstance: {fileID: 2629782974428136929}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2590806546897543690 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+  m_PrefabInstance: {fileID: 2629782974428136929}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &4928870519966060540 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -2299087398290585059, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+  m_PrefabInstance: {fileID: 2629782974428136929}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6120151051834175292 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -1111833467178980643, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+  m_PrefabInstance: {fileID: 2629782974428136929}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6371564282857979667 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -283011700633355534, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+  m_PrefabInstance: {fileID: 2629782974428136929}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &7041046902049730229 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -4195086059175859372, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+  m_PrefabInstance: {fileID: 2629782974428136929}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &8315475153081095610 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6275868570317787227, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+  m_PrefabInstance: {fileID: 2629782974428136929}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &8792313983856903233 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -2415531034204094048, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
+  m_PrefabInstance: {fileID: 2629782974428136929}
+  m_PrefabAsset: {fileID: 0}

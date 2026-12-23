@@ -12,6 +12,7 @@ namespace ClimbGames.ProjectF
         private readonly List<float> tensions = new List<float>();
         private readonly List<float> tensionPeaks = new List<float>();
         private readonly List<float> restLengths = new List<float>();
+        private readonly List<float> holeLengths = new List<float>();
         private readonly List<float> submersions = new List<float>();
         private readonly List<bool> groundContacts = new List<bool>();
         private readonly List<float> wetRatios = new List<float>();
@@ -38,6 +39,8 @@ namespace ClimbGames.ProjectF
         public IReadOnlyList<float> Tensions => tensions;           // 구간 순서, 스텝 평균 (N)
         public IReadOnlyList<float> TensionPeaks => tensionPeaks;   // 구간 순서, 스텝 최대 (N)
         public IReadOnlyList<float> RestLengths => restLengths;     // 구간 순서 (m)
+        // 구간 순서, 구간 아래 끝에 있는 찌의 몸통 안 줄 길이 (m, 줄이 몸통을 지나는 찌가 아니면 0)
+        public IReadOnlyList<float> HoleLengths => holeLengths;
         public IReadOnlyList<float> Submersions => submersions;     // 노드 순서, 몸체가 물에 잠긴 비율 (0 ~ 1)
         public IReadOnlyList<bool> GroundContacts => groundContacts; // 노드 순서, 지면에 닿아 있음
         public IReadOnlyList<float> WetRatios => wetRatios;         // 구간 순서, 물에 닿은 줄 길이 비율 (0 ~ 1)
@@ -71,6 +74,7 @@ namespace ClimbGames.ProjectF
             tensions.Clear();
             tensionPeaks.Clear();
             restLengths.Clear();
+            holeLengths.Clear();
             submersions.Clear();
             groundContacts.Clear();
             wetRatios.Clear();
@@ -114,6 +118,7 @@ namespace ClimbGames.ProjectF
                 tensions.Add(spans[i].Tension);
                 tensionPeaks.Add(spans[i].TensionPeak);
                 restLengths.Add(spans[i].RestLength);
+                holeLengths.Add(spans[i].Lower.HoleLength);
                 wetRatios.Add(spans[i].WetRatio);
                 sagTensions.Add(spans[i].SagTension);
                 loads.Add(spans[i].Load);

@@ -61,7 +61,7 @@ namespace ClimbGames.ProjectF
 
             RigNode upper = span.Upper;
             RigNode lower = span.Lower;
-            double3 offset = lower.position - upper.position;
+            double3 offset = lower.UpperLinePoint - upper.position;
             double distance = math.length(offset);
             if (math.isfinite(distance) == false)
                 return;
@@ -83,10 +83,10 @@ namespace ClimbGames.ProjectF
 
             double3 halfBuoyancy = buoyancy * (length * 0.5);
             upper.AddForce(halfBuoyancy);
-            lower.AddForce(halfBuoyancy);
+            lower.AddUpperLineForce(halfBuoyancy);
 
             // 저항: 마른 부분은 공기와 바람, 젖은 부분은 물과 물살
-            double3 velocity = (upper.velocity + lower.velocity) * 0.5;
+            double3 velocity = (upper.velocity + lower.UpperLineVelocity) * 0.5;
             if (wet < 1.0)
             {
                 double3 wind = (upper.wind + lower.wind) * 0.5;
@@ -112,7 +112,7 @@ namespace ClimbGames.ProjectF
             if (pull > 0.0)
             {
                 upper.AddForce(axis * pull);
-                lower.AddForce(-axis * pull);
+                lower.AddUpperLineForce(-axis * pull);
             }
 
             // 늘어진 줄의 저항은 두 끝이 멀어질 때 안쪽으로 당기고(+), 가까워질 때 바깥으로 밂(−)
@@ -120,7 +120,7 @@ namespace ClimbGames.ProjectF
             if (resist != 0.0)
             {
                 upper.AddForce(axis * resist);
-                lower.AddForce(-axis * resist);
+                lower.AddUpperLineForce(-axis * resist);
             }
 
             span.sagTension = math.max(0.0, pull + resist);
@@ -158,7 +158,7 @@ namespace ClimbGames.ProjectF
 
             RigNode upper = span.Upper;
             RigNode lower = span.Lower;
-            double rate = math.dot(lower.velocity - upper.velocity, axis);
+            double rate = math.dot(lower.UpperLineVelocity - upper.velocity, axis);
             double speed = math.abs(rate);
             if ((speed > 0.0) == false || double.IsInfinity(speed))
                 return 0.0;
@@ -227,7 +227,7 @@ namespace ClimbGames.ProjectF
                 double3 direction = span.hasLoad ? span.load : gravityValue;
                 if (distance > MinDistance)
                 {
-                    double3 axis = (lower.position - upper.position) / distance;
+                    double3 axis = (lower.UpperLinePoint - upper.position) / distance;
                     direction -= axis * math.dot(direction, axis);
                 }
 
@@ -240,7 +240,7 @@ namespace ClimbGames.ProjectF
             for (int i = 0; i < WetSampleCount; i++)
             {
                 double t = (i + 0.5) / WetSampleCount;
-                double height = math.lerp(upper.position.y, lower.position.y, t) + sagY * 4.0 * t * (1.0 - t);
+                double height = math.lerp(upper.position.y, lower.UpperLinePoint.y, t) + sagY * 4.0 * t * (1.0 - t);
                 if (height < math.lerp(upperWater, lowerWater, t))
                     count++;
             }

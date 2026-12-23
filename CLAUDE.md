@@ -49,7 +49,7 @@ Docs/
 ├── WorkLog/                        # 작업별 기록 (YYYY-MM-DD-<주제>.md)
 └── Backlog.md                      # 빠지거나 미룬 할 일 목록
 Art/
-└── Blender/                        # 모델 원본 (FishingGear.blend: 로드 · 릴 · 찌 · 도래 · 봉돌 · 바늘, FBX 로 내보내 Sources/Models/Fishing 에 둠)
+└── Blender/                        # 모델 원본 (FishingGear.blend: 로드 · 릴 · 찌(알찌 · 고리 막대찌 · 고무 막대찌) · 찌고무 · 찌홀더 · 도래 · 봉돌 · 바늘 · 찌멈춤, FBX 로 내보내 Sources/Models/Fishing 에 둠)
 Assets/
 └── ClimbGames/                     
     └── Project F/                  
@@ -60,7 +60,7 @@ Assets/
         │   ├── Fishing/            # 낚시 시스템 루트
         │   │   ├── Actor/          # 1인칭 캐릭터 fsm
         │   │   ├── Component/      # 채비 물리 연결(FishingRig)과 화면: 로드 휨, 장비 모델 · 모델 모양(찌), 줄 그리기
-        │   │   │   └── Equipment/  # 하나씩 달고 떼는 장비 컴포넌트 (로드, 릴, 줄, 찌, 연결구, 봉돌 · 도래 · 바늘)와 프리팹 생성(FishingEquipmentFactory)
+        │   │   │   └── Equipment/  # 하나씩 달고 떼는 장비 컴포넌트 (로드, 릴, 줄, 찌, 연결구, 봉돌 · 도래 · 바늘 · 수중찌, 찌멈춤)와 프리팹 생성(FishingEquipmentFactory)
         │   │   ├── Rig/            # 채비 물리 코어 (순수 C#, 어셈블리 ClimbGames.ProjectF.Rig)
         │   │   │   ├── Forces/     # 힘 모듈 (중력, 부력, 저항, 줄 하중, 물고기 추진, 입질 당김)
         │   │   │   └── Gear/       # 장비 데이터(RigGearData)와 지금 달린 장비 한 벌(RigTackle)

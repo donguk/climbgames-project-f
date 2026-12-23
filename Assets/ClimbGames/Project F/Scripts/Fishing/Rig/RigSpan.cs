@@ -21,6 +21,7 @@ namespace ClimbGames.ProjectF
 
         internal double lambda;                 // 이번 서브스텝에 쌓인 제약 충격량 (당길 때 음수)
         internal double lastTension;            // 지난 서브스텝의 길이 제약 장력 (N): 빠른 노드 감쇠가 씀
+        internal bool isSlid;                   // 지난 줄 풀이 뒤 줄이 구멍을 지나 줄 길이가 바뀜 (RigSlider): 거리 변화가 늘어남이 아니므로 다음 풀이에서 감쇠하지 않음
         // 줄 하중 (LineLoadForce 가 서브스텝마다 정함)
         internal double wetRatio;               // 물에 닿은 줄 길이 비율 (0 ~ 1)
         internal double sagTension;             // 늘어진 줄이 제 무게·저항으로 양 끝을 당기는 힘 (N)
@@ -65,10 +66,12 @@ namespace ClimbGames.ProjectF
         public Vector3 Load => hasLoad ? RigMath.ToVector(load) : Vector3.zero;
         // 줄이 1N 에 늘어나는 길이 (m/N)
         public float Compliance => stiffness > 0f ? RestLength / stiffness : 0f;
-        // 두 노드 거리 (m)
-        public float Distance => (float)math.distance(upper.position, lower.position);
+        // 이 구간의 아래 끝 위치: 아래 노드, 줄이 몸통을 지나는 찌면 위 구멍
+        public Vector3 LowerPosition => RigMath.ToVector(lower.UpperLinePoint);
+        // 구간 두 끝의 거리 (m)
+        public float Distance => (float)math.distance(upper.position, lower.UpperLinePoint);
         // 줄 길이보다 늘어난 길이 (m, 늘어져 있으면 음수). 줄 점이 있으면 점을 잇는 꺾은선 길이 − 줄 길이
-        public float Stretch => pieces.Count > 0 ? GetPieceStretch() : (float)(math.distance(upper.position, lower.position) - restLength);
+        public float Stretch => pieces.Count > 0 ? GetPieceStretch() : (float)(math.distance(upper.position, lower.UpperLinePoint) - restLength);
         public bool IsTaut => Stretch >= 0f;
         // 길이 제약 장력의 상한 (N, 없으면 무한대)
         public float TensionLimit => (float)tensionLimit;
@@ -139,6 +142,7 @@ namespace ClimbGames.ProjectF
             piece.lower = next.lower;
             piece.SetRestLength(length);
             piece.lastTension = math.max(piece.lastTension, next.lastTension);
+            piece.isSlid |= next.isSlid;
             pieces.RemoveAt(k + 1);
             points.RemoveAt(k);
             if (points.Count == 0)
@@ -198,8 +202,8 @@ namespace ClimbGames.ProjectF
 
             float local = Mathf.Clamp(upperLength - start, MinLength, length - MinLength);
             double ratio = local / length;
-            node.position = math.lerp(piece.upper.position, piece.lower.position, ratio);
-            node.velocity = math.lerp(piece.upper.velocity, piece.lower.velocity, ratio);
+            node.position = math.lerp(piece.upper.position, piece.lower.UpperLinePoint, ratio);
+            node.velocity = math.lerp(piece.upper.velocity, piece.lower.UpperLineVelocity, ratio);
 
             var below = new RigSpan(node, lower, MinLength, stiffness, damping);
             below.lineDiameter = lineDiameter;
@@ -212,6 +216,7 @@ namespace ClimbGames.ProjectF
             RigSpan lowerPiece = CreatePiece(node, piece.lower, length - local);
             lowerPiece.lastTension = piece.lastTension;
             lowerPiece.lambda = piece.lambda;
+            lowerPiece.isSlid = piece.isSlid;
             below.pieces.Add(lowerPiece);
             for (int i = k + 1; i < pieces.Count; i++)
                 below.pieces.Add(pieces[i]);
@@ -255,6 +260,7 @@ namespace ClimbGames.ProjectF
             piece.lineDiameter = lineDiameter;
             piece.lineDensity = lineDensity;
             piece.lastTension = lastTension;
+            piece.isSlid = isSlid;
             piece.wetRatio = wetRatio;
             piece.load = load;
             piece.hasLoad = hasLoad;
@@ -274,11 +280,13 @@ namespace ClimbGames.ProjectF
             tensionLimit = head.tensionLimit;
             load = head.load;
             hasLoad = head.hasLoad;
+            isSlid = false;
             double last = 0.0;
             double wet = 0.0;
             for (int i = 0; i < pieces.Count; i++)
             {
                 last = math.max(last, pieces[i].lastTension);
+                isSlid |= pieces[i].isSlid;
                 wet += pieces[i].wetRatio * pieces[i].restLength;
             }
             lastTension = last;
@@ -376,6 +384,7 @@ namespace ClimbGames.ProjectF
             clone.tensionPeak = tensionPeak;
             clone.lambda = lambda;
             clone.lastTension = lastTension;
+            clone.isSlid = isSlid;
             clone.wetRatio = wetRatio;
             clone.sagTension = sagTension;
             clone.load = load;

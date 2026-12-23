@@ -31,7 +31,7 @@ namespace ClimbGames.ProjectF
                 Events.Receive<FishingEvent.OnRigLanded>().Subscribe(_ => fsm.ChangeState(FishingState.Waiting)).AddTo(this);
             }
 
-            // 채비를 캐스팅 범위 안 목표로 던짐: 던지는 속도는 채비 물리(CastPlanner)가 채비를 미리 날려 보고 구함
+            // 채비를 캐스팅 범위 안 목표로 던짐: 던지는 속도는 채비 물리(CastPlanner)가 포물선 공식으로 구함
             // 범위 밖이거나 그 각도로 목표에 닿는 속도를 구하지 못하면 던지지 않고 Idle 로
             public void Throw()
             {

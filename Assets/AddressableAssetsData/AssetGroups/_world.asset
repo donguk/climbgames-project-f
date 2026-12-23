@@ -15,8 +15,23 @@ MonoBehaviour:
   m_GroupName: _world
   m_GUID: 477fb22652da430489d382f8216e8e09
   m_SerializeEntries:
+  - m_GUID: 0afbbc916f7945844bd7d04ee5006c6d
+    m_Address: FishingBobberStickRing
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 11df4993b63a04c4f8adcb5f6cdece75
     m_Address: UIPanelFishing
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 13a649da4c306864f8bab5493bac480c
+    m_Address: FishingConnectorHole
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 263c616d6345fa246a1885d5db586cde
+    m_Address: FishingUnderwaterFloat
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
@@ -41,7 +56,7 @@ MonoBehaviour:
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 3ceae376ce66a38438eaaa8eddf837ed
-    m_Address: FishingConnector
+    m_Address: FishingConnectorRubber
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
@@ -55,6 +70,11 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 590b4dccfc240254da3159a3fa5462b5
+    m_Address: FishingConnectorHolder
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 600beeae328e079418d3b03ccc9eb412
     m_Address: FishingBobber
     m_ReadOnly: 0
@@ -62,6 +82,11 @@ MonoBehaviour:
     FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 601e6cc1812affe48b9b62c93621f77d
     m_Address: FishingSinker
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 86152eb6dab03e040b80338ac3d1e76e
+    m_Address: FishingBobberStickRubber
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
@@ -77,6 +102,11 @@ MonoBehaviour:
     FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: d98c3c35cf01c4f488398954e5f16c20
     m_Address: FishingReel
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e1d258b26f905044786438c1ffd5c8d3
+    m_Address: FishingStopper
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0

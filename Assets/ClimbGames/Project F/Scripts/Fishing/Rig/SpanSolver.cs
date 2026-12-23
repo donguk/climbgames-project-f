@@ -9,6 +9,7 @@ namespace ClimbGames.ProjectF
     // - 줄은 밀지 못하므로 미는 쪽으로 나온 구간은 빼고 다시 풂 (구간 수 + 1 번까지)
     // - 구간이 줄 순서로 이어진 사슬이면(구간 i 의 아래 노드 = 구간 i + 1 의 위 노드) 이웃 구간끼리만 엮이므로 3중 대각으로 풂 (구간 수에 비례, 줄 점 조각이 많아도 빠름)
     //   사슬이 아니면 밀집 행렬 Cholesky (구간 수³)
+    // - 구간의 아래 끝은 RigNode.UpperLinePoint: 줄이 몸통을 지나는 찌면 위 구멍이고, 당기면 찌가 움직이고 돌아 노드(아래 구멍)까지 함께 옮겨짐
     // - 계산은 double (질량 차이가 커도 정밀도가 남게)
     internal class SpanSolver
     {
@@ -132,7 +133,7 @@ namespace ClimbGames.ProjectF
                 rightSides[i] = 0.0;
                 normals[i] = double3.zero;
 
-                double3 offset = span.Lower.position - span.Upper.position;
+                double3 offset = span.Lower.UpperLinePoint - span.Upper.position;
                 double distance = math.length(offset);
                 if (math.isfinite(distance) == false || distance < MinDistance)
                     continue;
@@ -147,9 +148,9 @@ namespace ClimbGames.ProjectF
                     continue;   // 양 끝이 모두 고정이고 늘어나지 않는 줄
 
                 double3 normal = offset / distance;
-                // 감쇠: 이번 서브스텝에 구간이 늘어난 양에 비례 (Macklin XPBD)
-                double gamma = span.Stiffness > 0f ? span.Damping / (span.Stiffness * deltaTime) : 0.0;
-                double rate = math.dot(normal, (span.Lower.position - span.Lower.stepStart) - (span.Upper.position - span.Upper.stepStart));
+                // 감쇠: 이번 서브스텝에 구간이 늘어난 양에 비례 (Macklin XPBD). 미끄러진 조각(isSlid)은 거리 변화가 늘어남이 아니므로 뺌
+                double gamma = span.Stiffness > 0f && span.isSlid == false ? span.Damping / (span.Stiffness * deltaTime) : 0.0;
+                double rate = math.dot(normal, (span.Lower.UpperLinePoint - span.Lower.UpperLineStart) - (span.Upper.position - span.Upper.stepStart));
                 double scale = 1.0 / (1.0 + gamma);
 
                 normals[i] = normal;
@@ -199,7 +200,7 @@ namespace ClimbGames.ProjectF
         static double GetInverseMassSum(RigSpan span, double3 normal)
         {
             return math.dot(normal, math.mul(span.Upper.solveInverse, normal))
-                + math.dot(normal, math.mul(span.Lower.solveInverse, normal));
+                + math.dot(normal, math.mul(span.Lower.UpperLineInverse, normal));
         }
 
         // 두 구간이 같은 노드를 쓸 때 그 노드를 통해 서로 주는 영향 (구간의 기울기: 위 노드 -n, 아래 노드 +n)
@@ -209,11 +210,11 @@ namespace ClimbGames.ProjectF
             if (a.Upper == b.Upper)
                 value += math.dot(normalA, math.mul(a.Upper.solveInverse, normalB));
             if (a.Lower == b.Lower)
-                value += math.dot(normalA, math.mul(a.Lower.solveInverse, normalB));
+                value += math.dot(normalA, math.mul(a.Lower.UpperLineInverse, normalB));
             if (a.Upper == b.Lower)
-                value -= math.dot(normalA, math.mul(a.Upper.solveInverse, normalB));
+                value -= math.dot(normalA, math.mul(a.Upper.UpperLineCross, normalB));
             if (a.Lower == b.Upper)
-                value -= math.dot(normalA, math.mul(a.Lower.solveInverse, normalB));
+                value -= math.dot(normalB, math.mul(a.Lower.UpperLineCross, normalA));
             return value;
         }
 
@@ -418,8 +419,22 @@ namespace ClimbGames.ProjectF
         static void ApplyDelta(RigSpan span, double3 normal, double delta)
         {
             span.lambda += delta;
-            span.Upper.position -= math.mul(span.Upper.solveInverse, normal) * delta;
-            span.Lower.position += math.mul(span.Lower.solveInverse, normal) * delta;
+            double3 impulse = normal * delta;
+
+            RigNode upper = span.Upper;
+            double3 upperMove = math.mul(upper.solveInverse, impulse);
+            upper.position -= upperMove;
+            if (upper.hasLineHole)
+                upper.holeOffset -= math.mul(math.transpose(upper.holeCross), impulse) - upperMove;
+
+            RigNode lower = span.Lower;
+            double3 lowerMove = math.mul(lower.UpperLineCross, impulse);
+            lower.position += lowerMove;
+            if (lower.hasLineHole)
+            {
+                lower.holeOffset += math.mul(lower.holeInverse, impulse) - lowerMove;
+                lower.holeImpulse += impulse;
+            }
         }
 
         // 구간마다 따로 풂 (직접 풀이가 실패했을 때만)
@@ -429,7 +444,7 @@ namespace ClimbGames.ProjectF
             for (int i = 0; i < spans.Count; i++)
             {
                 RigSpan span = spans[i];
-                double3 offset = span.Lower.position - span.Upper.position;
+                double3 offset = span.Lower.UpperLinePoint - span.Upper.position;
                 double distance = math.length(offset);
                 if (math.isfinite(distance) == false || distance < MinDistance)
                     continue;
@@ -444,8 +459,8 @@ namespace ClimbGames.ProjectF
                     continue;
 
                 double3 normal = offset / distance;
-                double gamma = span.Stiffness > 0f ? span.Damping / (span.Stiffness * deltaTime) : 0.0;
-                double rate = math.dot(normal, (span.Lower.position - span.Lower.stepStart) - (span.Upper.position - span.Upper.stepStart));
+                double gamma = span.Stiffness > 0f && span.isSlid == false ? span.Damping / (span.Stiffness * deltaTime) : 0.0;
+                double rate = math.dot(normal, (span.Lower.UpperLinePoint - span.Lower.UpperLineStart) - (span.Upper.position - span.Upper.stepStart));
                 double delta = (-error - compliance * span.lambda - gamma * rate) / ((1.0 + gamma) * inverseMassSum + compliance);
                 if (double.IsNaN(delta) || double.IsInfinity(delta))
                     continue;
