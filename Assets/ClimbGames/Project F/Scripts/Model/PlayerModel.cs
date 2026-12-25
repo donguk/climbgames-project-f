@@ -8,8 +8,8 @@ namespace ClimbGames.ProjectF
     {
         private readonly int id;
         private readonly FishModel fish;    // 소유는 FishController, 여기서는 상태·UI 가 읽을 참조만 공개
-        private readonly FishingGear gear;  // 처음 달 줄·릴·로드 (지금 달린 장비는 FishingRig)
-        private readonly RigSetup rig = RigSetup.CreateBobberRig();   // 처음 달 채비 (줄에 단 장비 조합)
+        private FishingGear gear;           // 처음 달 줄·릴·로드 (지금 달린 장비는 FishingRig)
+        private RigSetup rig = RigSetup.CreateLeaderRig();   // 처음 달 채비 (줄에 단 장비 조합)
         private readonly FishingInput input = new FishingInput();
         private readonly LineTensionModel tension = new LineTensionModel();
 
@@ -38,6 +38,16 @@ namespace ClimbGames.ProjectF
             this.id = id;
             this.fish = fish;
             this.gear = gear;
+        }
+
+        // 채비 씬에서 고른 장비와 채비. 다음에 낚시 캐릭터를 만들 때(FishingActor.Initialize) 달림
+        public void SetTackle(FishingGear gear, RigSetup rig)
+        {
+            if (gear == null || rig == null)
+                return;
+
+            this.gear = gear;
+            this.rig = rig.Clone();
         }
 
         // 드랙 노브 (kg): 0 ~ 달린 릴의 최대 드랙

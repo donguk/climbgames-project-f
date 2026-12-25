@@ -308,6 +308,68 @@ classDiagram
 - 찌멈춤(`FishingStopper`)도 노드가 아니다. 코어의 줄 표시 `RigLineMark` 이고, `FishingRig.ApplyStoppers` 가 줄을 그린 뒤 그 거리의 자리를 그린 줄에서 찾아 놓는다(풀린 줄보다 멀면 숨김).
 - 찌 모양은 찌 모델에 붙은 `RigModelShape` 가 정한다(편집은 `Scripts/Editor/RigModelShapeEditor`: 슬라이더 · 씬 핸들 · 모델에 맞추기). 찌를 달 때 `FishingBobber` 가 모델 값을 미터로 읽어 장비 데이터의 길이 · 몸통 · 지름 · 무게중심을 덮는다(질량 · 부력은 데이터). 화면도 같은 꼬리 · 축으로 모델을 놓는다. 값이 범위 밖이면(`IsValid` 거짓) 물리만 장비 데이터 모양을 쓴다. 물리 코어는 이 컴포넌트를 모르고 `RigShape` 값만 받는다.
 
+### 2.3 채비 씬
+
+`03_Tackle` 씬에서 장비를 고르고 줄에 단다. 고치는 것은 데이터(`FishingGear` + `RigSetup`)이고, 물리는 시뮬레이션을 볼 때만 만든다.
+
+```mermaid
+classDiagram
+    direction LR
+
+    class TackleScene {
+        <<MonoScene>>
+        완료: PlayerModel.SetTackle
+        취소: 저장하지 않음
+    }
+    class TackleBench {
+        <<작업대: 상태와 명령>>
+        Gear · Setup · 선택 · 되돌리기
+        BeginDrag() Drag() EndDrag()
+        ShiftSelected() ToggleSimulation()
+    }
+    class TackleRigView {
+        <<설치 화면: 물리 없음>>
+        Show(RigSetup) Pick()
+    }
+    class TackleLayout {
+        <<순수 계산 · 코어 어셈블리>>
+        실제 거리 ↔ 화면 자리
+    }
+    class TackleCamera {
+        <<이동 · 회전 · 확대>>
+    }
+    class UIPanelTackle {
+        <<화면 UI>>
+        카테고리 · 장비 목록 · 이름표 · 눈금(UITackleScale)
+    }
+
+    UIPanelWorld ..> TackleScene : 월드 지도의 채비 버튼
+    TackleScene --> TackleBench
+    TackleScene ..> UIPanelTackle : 띄우고 없앰
+    UIPanelTackle --> TackleBench : 명령, 상태 읽기
+    TackleBench --> RigSetup : 규칙은 RigSetup.Edit
+    TackleBench --> TackleRigView
+    TackleBench --> TackleCamera
+    TackleRigView --> TackleLayout
+    TackleRigView --> FishingRig : 로드 · 릴, 시뮬레이션
+    TackleBench ..> FishingEquipmentFactory : 시뮬레이션에서 AttachAll
+```
+
+- **설치 화면의 줄은 늘 0.5m 다.** 위에서 4cm 아래가 4m(`RigSetup.MaxItemDistance`), 맨 아래가 바늘이고, 자리는 거리에 비례한다(2m 가 가운데 근처). 줄 오른쪽 눈금(`UITackleScale`, 10cm · 50cm · 1m)이 같은 자리를 쓴다. 자리는 실제 거리만으로 정하므로 다른 장비를 달고 떼도 바뀌지 않는다. 줄은 로드의 끝 가이드 링(`FishingRod.LineTip`)에서 내려온다.
+- **눈금에 맞는 점은 모델의 가운데다.** 채비의 m 와 같은 기준이라(줄에 직접 달리는 모델의 가운데, 바늘만 줄이 묶이는 점. `rig-physics.md` 4.1절) 채비 씬 · 시뮬레이션 · 게임이 맞는다. 모델은 실제 크기인데 줄은 4m 를 0.46m 로 줄여 그리므로, 모델의 양 끝은 눈금보다 약 9배 길게 보인다(알찌 4cm 가 0.35m).
+- **옮기는 장비가 다른 장비를 피한다.** `TackleLayout` 은 먼저 놓은 장비부터(`RigItem.placedOrder`, 장비마다 다른 번호, 저장하지 않음) 하나씩 끼워 넣는다. 모델 사이 간격은 최소 5mm(눈금으로 약 0.04m)라 모델이 거의 닿을 때만 비켜 그린다. 나중에 놓은 장비는 위아래 장비에 닿으면 그 앞에서 멈춰 그려지고, 숫자만 바뀌다가 거리가 다른 장비를 지나면 반대쪽으로 넘어간다. 다른 장비는 그대로다.
+  - 두 장비 사이에 들어갈 틈이 없을 때만 위쪽 장비가 모자란 만큼 비켜난다. 비켜나는 양은 순서와 모델 크기로만 정해져, 그 사이에서 거리를 바꿔도 더 움직이지 않는다.
+  - 비켜 그려진 장비는 이웃을 잡아도 튀지 않는다. 지난번에 그린 자리(`TackleRigView.lastPositions`)에서 시작해, 막던 이웃이 멀어지는 만큼만 제자리까지 따라간다. 이웃이 돌아와도 다시 밀려나지 않고, 이웃이 넘어가거나 떼어지면 바로 제자리로 간다.
+  - 기억한 자리는 끌기를 취소하면 끌기 전으로 되돌리고, 되돌리기 · 시뮬레이션 전환 때는 지워 새로 놓는다.
+  - 처음 채비의 순서는 봉돌 · 찌멈춤이 나중이다(`RigSetup.ResetPlacedOrder`). 가까이 몰리면 그린 자리가 눈금과 어긋나므로 정확한 값은 이름표다. 끌 때는 그린 자리가 아니라 실제 거리에서 시작한다.
+- **이름표도 모델처럼 다룬다.** 누르기 · 끌기를 `UITackleViewArea` 하나가 받고, `UIPanelTackle.PickItem` 이 이름표를 먼저, 모델을 다음에 찾는다. 이름표를 잡으면 이름표와 줄 사이에서는 떼기로 보지 않는다(`TackleBench.dragSide`). 릴 이름표와 시뮬레이션 중의 이름표는 보기만 한다.
+- **찌멈춤만 4m 를 넘는다**(10m, `MaxStopperDistance`). 4m 위에서는 자리가 맨 위에 멈추고 숫자만 바뀐다.
+- **고른 장비만 움직인다.** 다른 장비의 거리는 바뀌지 않고, 가까우면(2cm, 미끄러지는 장비는 5cm) 다음 빈자리로 넘어간다(`RigSetup.TryFindFree`). −/+ 는 누른 쪽, 끌기는 가까운 쪽이다. 바늘에서는 5cm 부터.
+- **미끄러지는 찌 · 수중찌도 놓은 거리 그대로 저장한다.** 채비 씬 시뮬레이션은 그 자리에서 시작해 아래 장비까지 내려가는 것을 보여 주고, 게임(`FishingActor`)은 다 내려간 복사본(`RigSetup.CreateSettled`)으로 시작한다.
+- **시뮬레이션**은 게임과 같은 순서로 채비를 만든다(`AttachAll` → `Rebuild`). 줄 길이는 찌멈춤을 빼고 정하고, 멀리서 보므로 줄 흐리게 하기를 끈다(`FishingLineView.SetFading`).
+- **저장:** 완료를 누르면 `PlayerModel.SetTackle` 이 장비와 채비 복사본을 넣는다. 월드로 돌아가면 `FishingActor` 가 새로 만들어지며 그 채비를 단다.
+- **UI 는 씬이 바뀌어도 남는 `UIManager` 아래에 있다.** 그래서 `UIPanelTackle` 은 `TackleScene.Deactivate`, `UIPanelWorld` 는 `WorldManager.OnDestroy`, 조이스틱은 `PlayerController.OnDestroy` 가 없앤다.
+
 ## 3. 한 프레임의 흐름
 
 ### 3.1 Unity 이벤트 순서
@@ -353,7 +415,7 @@ sequenceDiagram
     R->>V: FishingLineItem.Follow (찌는 축 방향)
     R->>V: FishingReel.FollowSeat · Spin (릴시트 자세, 모은 길이만큼 로터 · 손잡이 · 스풀 회전)
     R->>V: 원줄 · 목줄 FishingLine.Apply (노드 · 줄 점 · 줄 길이, 자기 구간만)
-    R->>V: 원줄 FishingLine.ApplyGuides (릴 롤러 → 가이드 → 로드 끝)
+    R->>V: 원줄 FishingLine.ApplyGuides (릴 롤러 → 가이드 → 끝 가이드 링)
     R->>V: ApplyStoppers: 찌멈춤을 그린 줄 위 표시 자리에 (풀린 줄보다 멀면 숨김)
     F->>F: EndPosition 을 따라 물고기 모델 배치
     end

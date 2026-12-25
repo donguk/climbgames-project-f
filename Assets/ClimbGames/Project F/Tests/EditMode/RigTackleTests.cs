@@ -414,6 +414,51 @@ namespace ClimbGames.ProjectF.Tests
             Assert.AreEqual(1.2f, tackle.GetCurrentDistance(bobber), 0.001f, "목표 자리까지 미끄러짐");
         }
 
+        // 모으기: 채비가 모으는 길이보다 길 때만, 가장 먼 고정 장비가 그 길이에 오도록 같은 비율로 줄임
+        [Test]
+        public void Gather_ShrinksOnlyLongRig([Values(0.5f, 1f, 1.5f, 4f)] float farthest)
+        {
+            RigTackle tackle = CreateBare();
+            tackle.Attach(CreateHook(), 0f);
+            RigAttachment connector = tackle.Attach(new ConnectorData(), farthest);
+            RigAttachment sinker = tackle.Attach(CreateSinker(), 0.3f);
+            RigAttachment stopper = tackle.Attach(new RigItemData { kind = RigItemKind.Stopper }, 8f);
+            Assert.IsNotNull(stopper);
+
+            tackle.SetGather(1f);
+            float ratio = 1f / System.Math.Max(1f, farthest);
+            Assert.AreEqual(farthest * ratio, tackle.GetWantedDistance(connector), 1e-5f);
+            Assert.AreEqual(0.3f * ratio, tackle.GetWantedDistance(sinker), 1e-5f);
+            tackle.SetGather(0f);
+            Assert.AreEqual(farthest, tackle.GetWantedDistance(connector), 1e-6f);
+            Assert.AreEqual(0.3f, tackle.GetWantedDistance(sinker), 1e-6f);
+        }
+
+        // 긴 채비를 모아도 바늘 바로 위 줄은 손을 넣을 만큼 남음 (오버헤드 대기에서 피칭으로 바꿀 수 있게)
+        [Test]
+        public void Gather_LeavesRoomForHand([Values(0.05f, 0.1f)] float lowest, [Values(2f, 4f)] float farthest)
+        {
+            RigTackle tackle = CreateBare();
+            Build(tackle, farthest + 0.25f);
+            tackle.Attach(CreateHook(), 0f);
+            tackle.Attach(new ConnectorData(), farthest);
+            tackle.Attach(CreateSinker(), lowest + 0.02f);
+            RigAttachment swivel = tackle.Attach(CreateSwivel(), lowest);
+            tackle.SetGather(1.5f);
+            for (int i = 0; i < 180; i++)
+            {
+                tackle.Slide(SlideSpeed * StepTime, false);
+                tackle.Simulation.Step(StepTime);
+            }
+
+            Assert.AreEqual(0.05f, tackle.GetCurrentDistance(swivel), 0.026f);
+            Assert.GreaterOrEqual(tackle.GetCurrentDistance(swivel), 0.0499f);
+            RigSimulation simulation = tackle.Simulation;
+            RigSpan last = simulation.Spans[simulation.Spans.Count - 1];
+            Assert.IsNotNull(simulation.InsertNode(last, "Hand", 0.001f, last.RestLength - 0.05f, true), "손 노드");
+            AssertFinite(simulation);
+        }
+
         [Test]
         public void Hand_NewItemsGoAboveHand()
         {
@@ -426,7 +471,7 @@ namespace ClimbGames.ProjectF.Tests
             RigSimulation simulation = tackle.Simulation;
             RigSpan last = simulation.Spans[simulation.Spans.Count - 1];
             RigNode hand = simulation.InsertNode(last, "Hand", 0.001f, last.RestLength - 0.05f, true);
-            tackle.SetGather(1f, 2f);
+            tackle.SetGather(1f);
             float length = simulation.TotalLength;
 
             RigAttachment connector = tackle.Attach(new ConnectorData(), 1.5f);
@@ -445,8 +490,8 @@ namespace ClimbGames.ProjectF.Tests
             Assert.AreEqual(1, IndexOf(simulation, connector.Node));
             Assert.AreEqual(2, IndexOf(simulation, sinker.Node));
             Assert.AreEqual(3, IndexOf(simulation, low.Node));
-            Assert.AreEqual(0.75f, tackle.GetCurrentDistance(connector), 0.001f, "모은 자리");
-            Assert.AreEqual(0.15f, tackle.GetCurrentDistance(sinker), 0.001f, "모은 자리");
+            Assert.AreEqual(1f, tackle.GetCurrentDistance(connector), 0.001f, "모은 자리");
+            Assert.AreEqual(0.2f, tackle.GetCurrentDistance(sinker), 0.001f, "모은 자리");
             Assert.AreEqual(length, simulation.TotalLength, 0.001f, "줄 길이 합");
             AssertFinite(simulation);
 

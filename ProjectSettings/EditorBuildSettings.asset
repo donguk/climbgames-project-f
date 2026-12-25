@@ -15,6 +15,9 @@ EditorBuildSettings:
     path: Assets/ClimbGames/Project F/Scenes/02_World.unity
     guid: fe08a94c4730e2742b92bff7c0e20d35
   - enabled: 1
+    path: Assets/ClimbGames/Project F/Scenes/03_Tackle.unity
+    guid: 2ac98bfab9be11c4e821986d52a1ea04
+  - enabled: 1
     path: Packages/com.climbgames.framework/Runtime/Core/Transition/EmptyScene.unity
     guid: 1d61250f766252d459de01ed701a82ed
   m_configObjects:

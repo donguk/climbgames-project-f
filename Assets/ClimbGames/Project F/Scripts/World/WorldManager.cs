@@ -18,8 +18,23 @@ namespace ClimbGames.ProjectF
         [SerializeField] private WorldCamera worldCamera;
 
         private ReactiveProperty<WorldMode> currentMode = new ReactiveProperty<WorldMode>();
+        private UIPanelWorld ui;
 
         public ReadOnlyReactiveProperty<WorldMode> CurrentMode => currentMode;
+
+        void Start()
+        {
+            ui = UIManager.Instance.CreateUI<UIPanelWorld>("UIPanelWorld", UILayer.View);
+            currentMode.Subscribe(_ => ui.gameObject.SetActive(_ == WorldMode.Map)).AddTo(this);
+        }
+
+        // UI 는 씬이 바뀌어도 남으므로 함께 없앰
+        protected override void OnDestroy()
+        {
+            base.OnDestroy();
+            if (ui != null)
+                UIManager.HideSafely(ui);
+        }
 
         void Update()
         {

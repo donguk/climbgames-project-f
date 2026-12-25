@@ -116,6 +116,43 @@ namespace ClimbGames.ProjectF.Tests
             Assert.AreEqual(1.2f, lower.RestLength, 0.002f, "옮긴 표시에서 멈춤");
         }
 
+        // 노드 아래 표시: 넘어서 바늘 쪽으로 내려가지 못함. 표시가 없으면 아래 노드까지. 복제본도 같음
+        [TestCase(0f)]
+        [TestCase(0.5f)]
+        [TestCase(1.2f)]
+        public void LowMark_StopsSlidingDown(float distance)
+        {
+            RigSimulation simulation = CreateSimulation();
+            RigNode top = simulation.AddNode("top", 0.01f, Vector3.zero, true);
+            RigNode slider = simulation.AddNode("slider", 0.005f, new Vector3(0f, -0.5f, 0f));
+            RigNode bottom = simulation.AddNode("bottom", 0.02f, new Vector3(0f, -2f, 0f));
+            simulation.AddSpan(top, slider, 0.5f, LineStiffness, LineDamping);
+            RigSpan lower = simulation.AddSpan(slider, bottom, 1.5f, LineStiffness, LineDamping);
+            slider.SetSliding(true, Friction);
+            RigLineMark mark = distance > 0f ? simulation.AddMark(distance) : null;
+
+            Run(simulation, 0.2f);
+            RigSimulation clone = simulation.Clone();
+            Run(simulation, 2f);
+            Run(clone, 2f);
+            AssertFinite(simulation);
+            float wanted = Mathf.Max(distance, RigSpan.MinLength);
+            Assert.AreEqual(wanted, lower.RestLength, 0.002f, "아래 표시에서 멈춤");
+            Assert.AreEqual(2f, simulation.TotalLength, 1e-4f, "줄 길이 합");
+            Assert.AreEqual(lower.RestLength, clone.Spans[1].RestLength, "복제본");
+            if (mark == null)
+                return;
+
+            // 표시를 노드보다 로드 쪽으로 옮기면 노드가 밀려 올라가고, 없애면 아래 노드까지 내려감
+            mark.SetDistance(distance + 0.2f);
+            Run(simulation, 1f);
+            Assert.AreEqual(distance + 0.2f, lower.RestLength, 0.002f, "옮긴 표시까지 올라감");
+            Assert.IsTrue(simulation.RemoveMark(mark));
+            Run(simulation, 2f);
+            Assert.AreEqual(RigSpan.MinLength, lower.RestLength, 0.002f, "표시가 없으면 아래 노드까지");
+            AssertFinite(simulation);
+        }
+
         // 4. 줄 점이 있어도 미끄러짐: 옆 조각 끝 점을 합치며 줄이 노드를 지나감
         [Test]
         public void LinePoints_MergeWhileSliding()
@@ -598,7 +635,7 @@ namespace ClimbGames.ProjectF.Tests
         static RigItemData CreateHook() => new RigItemData(RigItemKind.Hook, "바늘", 0.05f, 5f, 7850f);
 
         // 유동 채비: (찌멈춤) + 구멍 연결구 · 찌 + 수중찌 + 도래 + 바늘
-        static RigTackle CreateSlidingRig(float stopperDistance, ConnectorData connector = null, BobberData bobber = null)
+        static RigTackle CreateSlidingRig(float stopperDistance, ConnectorData connector = null, BobberData bobber = null, float bobberDistance = 1.2f)
         {
             var tackle = new RigTackle();
             tackle.SetRod(CreateRod());
@@ -607,7 +644,7 @@ namespace ClimbGames.ProjectF.Tests
 
             if (stopperDistance > 0f)
                 Assert.IsNotNull(tackle.Attach(CreateStopper(), stopperDistance), "찌멈춤");
-            RigAttachment hole = tackle.Attach(connector ?? CreateHole(), 1.2f);
+            RigAttachment hole = tackle.Attach(connector ?? CreateHole(), bobberDistance);
             Assert.IsNotNull(hole, "구멍 연결구");
             Assert.IsNotNull(tackle.AttachBobber(bobber ?? CreateFloat(), hole), "찌");
             Assert.IsNotNull(tackle.Attach(CreateUnderwaterFloat(), 1f), "수중찌");
@@ -616,10 +653,10 @@ namespace ClimbGames.ProjectF.Tests
             return tackle;
         }
 
-        static void Build(RigTackle tackle, float lineLength, float groundHeight = float.NaN)
+        static void Build(RigTackle tackle, float lineLength, float groundHeight = float.NaN, float waterHeight = 0f)
         {
             var environment = new FlatEnvironment();
-            environment.SetWater(0f);
+            environment.SetWater(waterHeight);
             if (float.IsFinite(groundHeight))
                 environment.SetGround(groundHeight);
             Vector3 anchor = Grip + Axis * Offsets[Offsets.Length - 1];
@@ -728,6 +765,179 @@ namespace ClimbGames.ProjectF.Tests
         }
 
         // 7. 전유동: 찌멈춤이 없으면 바닥까지 가라앉음
+        [Test]
+        public void KnotBelowFloat_HoldsFloatAndSurvivesRebuild()
+        {
+            // 찌(1.2m)와 수중찌(1m) 사이 매듭: 찌는 매듭에, 수중찌는 도래에 앉음
+            RigTackle tackle = CreateSlidingRig(1.1f);
+            RigAttachment knot = tackle.Find(RigItemKind.Stopper);
+            RigAttachment bobber = tackle.Find(RigItemKind.Bobber);
+            RigAttachment underwater = tackle.Find(RigItemKind.UnderwaterFloat);
+            for (int build = 0; build < 3; build++)
+            {
+                Build(tackle, 1.6f);
+                for (int i = 0; i < 180; i++)
+                    tackle.Simulation.Step(StepTime);
+                AssertFinite(tackle.Simulation);
+                Assert.AreEqual(1.1f, tackle.GetCurrentDistance(bobber.Parent), 0.005f, $"{build}: 매듭 위에서 멈춤");
+                Assert.AreEqual(0.5f + RigSpan.MinLength, tackle.GetCurrentDistance(underwater), 0.005f, $"{build}: 도래 위에서 멈춤");
+                Assert.AreEqual(1.1f + bobber.Parent.Node.HoleLength, tackle.GetSeatedLength(), 0.005f, $"{build}: 앉은 길이");
+                Assert.IsNull(tackle.FindStopperAbove(bobber.Parent), "아래 매듭은 위 멈춤이 아님");
+                Assert.AreEqual(knot, tackle.FindStopperAbove(underwater), "수중찌에는 위 멈춤");
+                tackle.SyncSliding();
+            }
+        }
+
+        // 찌가 앉은 아래 매듭은 대기에서 도래와 같은 비율로 모이고, 모으기를 풀거나 다시 만들면 정한 거리로 돌아옴
+        [Test]
+        public void Gather_MovesKnotBelowFloat([Values(1f, 1.5f)] float length)
+        {
+            RigTackle tackle = CreateSlidingRig(2.5f, null, null, 2.8f);
+            RigAttachment knot = tackle.Find(RigItemKind.Stopper);
+            RigAttachment bobber = tackle.Find(RigItemKind.Bobber).Parent;
+            RigAttachment underwater = tackle.Find(RigItemKind.UnderwaterFloat);
+            RigAttachment swivel = tackle.Find(RigItemKind.Swivel);
+            Build(tackle, 3.2f, float.NaN, -10f);      // 공중에 매달림: 수면이 0 이면 1m 로 모을 때 찌가 물에 떠 매듭까지 내려오지 않음
+            RunTackle(tackle, 1f);
+            for (int round = 0; round < 2; round++)
+            {
+                tackle.SetGather(length);
+                RunTackle(tackle, 3f);
+                AssertFinite(tackle.Simulation);
+                Assert.AreEqual(length, tackle.GetCurrentDistance(knot), 0.001f, "모은 매듭");
+                Assert.AreEqual(2.5f, knot.Distance, 1e-5f, "정한 거리는 그대로");
+                Assert.AreEqual(0.5f * length / 2.5f, tackle.GetCurrentDistance(swivel), 0.001f, "모은 도래");
+                Assert.AreEqual(length, tackle.GetCurrentDistance(bobber), 0.005f, "찌는 매듭 위");
+                Assert.Less(tackle.GetCurrentDistance(underwater), tackle.GetCurrentDistance(knot), "수중찌는 매듭 아래");
+
+                if (round == 0)
+                    Build(tackle, 3.2f, float.NaN, -10f);
+                else
+                    tackle.SetGather(0f);
+                RunTackle(tackle, 3f);
+                AssertFinite(tackle.Simulation);
+                Assert.AreEqual(2.5f, tackle.GetCurrentDistance(knot), 0.001f, "되돌린 매듭");
+                Assert.AreEqual(2.5f, tackle.GetCurrentDistance(bobber), 0.005f, "되돌린 찌");
+                Assert.AreEqual(0.5f, tackle.GetCurrentDistance(swivel), 0.001f, "되돌린 도래");
+                Assert.IsNull(tackle.FindStopperAbove(bobber), "아래 매듭은 위 멈춤이 아님");
+            }
+        }
+
+        [Test]
+        public void Gather_KeepsKnotAboveFloat()
+        {
+            RigTackle tackle = CreateSlidingRig(4f);
+            Build(tackle, 1.6f);
+            tackle.SetGather(1f);
+            RunTackle(tackle, 2f);
+            AssertFinite(tackle.Simulation);
+            Assert.AreEqual(4f, tackle.GetCurrentDistance(tackle.Find(RigItemKind.Stopper)), 1e-5f, "수심 매듭은 그대로");
+            Assert.AreEqual(0.5f, tackle.GetCurrentDistance(tackle.Find(RigItemKind.Swivel)), 0.001f, "비율에 넣지 않음");
+        }
+
+        [Test]
+        public void Gather_KeepsOrderOfTwoKnots()
+        {
+            RigTackle tackle = CreateSlidingRig(2.5f, null, null, 2.8f);
+            RigAttachment low = tackle.Attach(CreateStopper(), 2f);
+            RigAttachment bobber = tackle.Find(RigItemKind.Bobber).Parent;
+            Build(tackle, 3.2f);
+            RunTackle(tackle, 1f);
+            for (int i = 0; i < 2; i++)
+            {
+                tackle.SetGather(i == 0 ? 1.5f : 0f);
+                RunTackle(tackle, 3f);
+                float ratio = i == 0 ? 0.6f : 1f;
+                AssertFinite(tackle.Simulation);
+                Assert.AreEqual(2f * ratio, tackle.GetCurrentDistance(low), 0.001f, "아래쪽 매듭");
+                Assert.AreEqual(2.5f * ratio, tackle.GetCurrentDistance(bobber), 0.005f, "찌는 위쪽 매듭에");
+                Assert.IsNull(tackle.FindStopperAbove(bobber), "위 멈춤 없음");
+            }
+        }
+
+        // 모으는 중에 수심(위 매듭)을 얕게 해도 아래 매듭의 정한 거리보다 얕아지지 않음 (모은 자리로 보면 순서가 뒤집힘)
+        [Test]
+        public void Gather_UpperKnotStaysAboveLowKnot()
+        {
+            RigTackle tackle = CreateSlidingRig(3f, null, null, 2.6f);
+            RigAttachment upper = tackle.Find(RigItemKind.Stopper);
+            RigAttachment low = tackle.Attach(CreateStopper(), 2f);
+            RigAttachment bobber = tackle.Find(RigItemKind.Bobber).Parent;
+            Build(tackle, 3.2f, float.NaN, -10f);
+            RunTackle(tackle, 1f);
+            tackle.SetGather(1f);
+            RunTackle(tackle, 3f);
+            Assert.AreEqual(1f, tackle.GetCurrentDistance(low), 0.001f, "모은 아래 매듭");
+
+            Assert.IsTrue(tackle.SetDistance(upper, 1.5f));
+            Assert.AreEqual(2f + bobber.Node.HoleLength, upper.Distance, 0.03f, "아래 매듭 + 찌 길이에서 멈춤");
+            RunTackle(tackle, 2f);
+            Assert.Greater(tackle.GetCurrentDistance(upper), tackle.GetCurrentDistance(bobber), "찌 위");
+            Assert.AreEqual(1f, tackle.GetCurrentDistance(bobber), 0.005f, "찌는 아래 매듭에");
+            tackle.SetGather(0f);
+            RunTackle(tackle, 3f);
+            AssertFinite(tackle.Simulation);
+            Assert.AreEqual(2f, tackle.GetCurrentDistance(bobber), 0.005f, "되돌린 찌");
+            Assert.AreEqual(upper, tackle.FindStopperAbove(bobber), "위 멈춤");
+        }
+
+        // 도래 아래 매듭도 도래와 함께 모임: 그대로 두면 도래가 지나쳐 가 찌의 멈춤이 됨
+        [Test]
+        public void Gather_KnotBelowSwivelStaysBelow()
+        {
+            var tackle = new RigTackle();
+            tackle.SetRod(CreateRod());
+            tackle.SetLine(new LineData { name = "나일론 4kg", material = FishingLineMaterial.Mono, breakKg = 4f, stretchPercent = 25f, diameterMm = 0.28f });
+            tackle.SetReel(new ReelData());
+            RigAttachment knot = tackle.Attach(CreateStopper(), 1.5f);
+            RigAttachment hole = tackle.Attach(CreateHole(), 2.6f);
+            Assert.IsNotNull(tackle.AttachBobber(CreateFloat(), hole), "찌");
+            RigAttachment swivel = tackle.Attach(CreateSwivel(), 2f);
+            Assert.IsNotNull(tackle.Attach(CreateHook(), 0f), "바늘");
+            Build(tackle, 3.2f, float.NaN, -10f);
+            foreach (float length in new[] { 1f, 1.5f, 0f })
+            {
+                tackle.SetGather(length);
+                for (int i = 0; i < 150; i++)
+                {
+                    RunTackle(tackle, StepTime);
+                    Assert.Less(tackle.GetCurrentDistance(knot), tackle.GetCurrentDistance(swivel), "매듭은 늘 도래 아래");
+                }
+                float ratio = length > 0f ? length / 2f : 1f;
+                AssertFinite(tackle.Simulation);
+                Assert.AreEqual(1.5f * ratio, tackle.GetCurrentDistance(knot), 0.001f, "매듭");
+                Assert.AreEqual(2f * ratio, tackle.GetCurrentDistance(swivel), 0.001f, "도래");
+                Assert.IsNull(tackle.FindStopperAbove(hole), "찌의 멈춤이 아님");
+            }
+        }
+
+        // 던질 준비: 모은 매듭과 거기 앉은 찌가 복제본 · 실제 채비에서 똑같이 정한 거리로
+        [Test]
+        public void Spread_RestoresKnotAndFloat()
+        {
+            RigTackle tackle = CreateSlidingRig(2.5f, null, null, 2.8f);
+            RigAttachment bobber = tackle.Find(RigItemKind.Bobber).Parent;
+            Build(tackle, 3.2f);
+            RunTackle(tackle, 1f);
+            tackle.SetGather(1.5f);
+            RunTackle(tackle, 3f);
+
+            RigSimulation simulation = tackle.Simulation;
+            RigSimulation clone = simulation.Clone();
+            tackle.SpreadAttachments(clone);
+            Assert.AreEqual(1.5f, simulation.Marks[0].Distance, 0.001f, "복제본만 바뀜");
+            tackle.SpreadAttachments(simulation);
+            tackle.SetGather(0f);
+            Assert.AreEqual(simulation.TotalLength, clone.TotalLength, 1e-5f, "전체 줄 길이");
+            Assert.AreEqual(2.5f, simulation.Marks[0].Distance, 1e-5f, "매듭");
+            Assert.AreEqual(2.5f, clone.Marks[0].Distance, 1e-5f, "복제본 매듭");
+            Assert.AreEqual(2.5f, tackle.GetCurrentDistance(bobber), 0.005f, "찌");
+            Assert.AreEqual(tackle.GetCurrentDistance(bobber), RigTackle.GetLengthBelow(clone, clone.Nodes[1]), 1e-5f, "복제본 찌");
+            RunTackle(tackle, 2f);
+            AssertFinite(simulation);
+            Assert.AreEqual(2.5f, tackle.GetCurrentDistance(bobber), 0.005f, "그대로 매듭 위");
+        }
+
         [Test]
         public void FullSliding_SinksToBottom()
         {

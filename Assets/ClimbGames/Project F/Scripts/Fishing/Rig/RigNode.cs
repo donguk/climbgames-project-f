@@ -70,6 +70,7 @@ namespace ClimbGames.ProjectF
         internal double holeLength;             // 몸통 안에 있는 줄 길이 (m): 위 구간에서 뺀 만큼 (RigSimulation.UpdateLineHoles)
         internal double slidLength;             // 이번 스텝에 줄이 미끄러진 길이 합 (m, 노드가 바늘 쪽으로 가면 양수: RigSlider)
         internal RigLineMark stopMark;          // 이 노드의 위 멈춤 (찌멈춤). 표시가 바늘 쪽으로 옮겨져 노드 아래로 와도 이 표시가 노드를 밂 (RigSlider 가 정함, 없으면 null)
+        internal RigLineMark lowMark;           // 이 노드의 아래 멈춤 (찌 아래에 묶은 찌멈춤): 노드가 이 표시를 넘어 바늘 쪽으로 가지 못함 (RigSlider 가 정함, 없으면 null)
 
         // 이름 (줄 끝 노드는 달린 바늘 이름을 따름: RigTackle)
         public string Name { get => name; internal set => name = value; }
@@ -244,7 +245,7 @@ namespace ClimbGames.ProjectF
             dragForce = double3.zero;
         }
 
-        // stopMark 는 복사하지 않음: RigSimulation.Clone 이 복제한 표시로 이음
+        // stopMark · lowMark 는 복사하지 않음: RigSimulation.Clone 이 복제한 표시로 이음
         internal RigNode Clone()
         {
             var clone = new RigNode(name, mass, position, isKinematic);

@@ -18,64 +18,114 @@ namespace ClimbGames.ProjectF
     [Serializable]
     public class FishingLineSpec : FishingGearSpec<LineData>
     {
+        // 원줄로 쓰는 것 0 · 2 · 3, 목줄로 쓰는 것 1 · 4 · 5 (임시). 굵기 · 강도는 어림값
+        // 화면 색: 원줄은 찌낚시에 흔한 형광색, 투명한 플로로는 옅은 회청색
         public FishingLineSpec(int lineId)
         {
+            id = lineId;
             prefab = "FishingLine";
-
-            // 1 번은 목줄로 쓰는 가는 플로로카본 (임시). 화면 색: 투명한 플로로를 옅은 회청색으로
-            if (lineId == 1)
+            switch (lineId)
             {
-                id = 1;
-                data = new LineData { name = "플로로 2kg", material = FishingLineMaterial.Fluoro, breakKg = 2f, stretchPercent = 20f, diameterMm = 0.2f, breakTime = 1.5f, color = new Color(0.78f, 0.85f, 0.9f, 1f) };
-                return;
+                case 1:
+                    data = Create("플로로 2kg", FishingLineMaterial.Fluoro, 2f, 20f, 0.2f, new Color(0.78f, 0.85f, 0.9f, 1f));
+                    break;
+                case 2:
+                    data = Create("나일론 6kg", FishingLineMaterial.Mono, 6f, 25f, 0.34f, new Color(1f, 0.55f, 0.2f, 1f));
+                    break;
+                case 3:
+                    data = Create("나일론 3kg", FishingLineMaterial.Mono, 3f, 25f, 0.24f, new Color(0.65f, 1f, 0.35f, 1f));
+                    break;
+                case 4:
+                    data = Create("플로로 3kg", FishingLineMaterial.Fluoro, 3f, 20f, 0.25f, new Color(0.78f, 0.85f, 0.9f, 1f));
+                    break;
+                case 5:
+                    data = Create("플로로 1.5kg", FishingLineMaterial.Fluoro, 1.5f, 20f, 0.17f, new Color(0.78f, 0.85f, 0.9f, 1f));
+                    break;
+                default:
+                    id = 0;
+                    data = Create("나일론 4kg", FishingLineMaterial.Mono, 4f, 25f, 0.28f, new Color(1f, 0.85f, 0.15f, 1f));
+                    break;
             }
+        }
 
-            // 0 번 원줄: 화면 색은 찌낚시 원줄에 흔한 형광 노랑
-            id = 0;
-            data = new LineData { name = "나일론 4kg", material = FishingLineMaterial.Mono, breakKg = 4f, stretchPercent = 25f, diameterMm = 0.28f, breakTime = 1.5f, color = new Color(1f, 0.85f, 0.15f, 1f) };
+        static LineData Create(string name, FishingLineMaterial material, float breakKg, float stretchPercent, float diameterMm, Color color)
+        {
+            return new LineData { name = name, material = material, breakKg = breakKg, stretchPercent = stretchPercent, diameterMm = diameterMm, breakTime = 1.5f, color = color };
         }
     }
 
-    // 릴
+    // 릴 (모델은 모두 같음, 값은 어림값)
     [Serializable]
     public class FishingReelSpec : FishingGearSpec<ReelData>
     {
         public FishingReelSpec(int reelId)
         {
-            id = 0;
+            id = reelId;
             prefab = "FishingReel";
-            data = new ReelData { name = "중형 릴", maxDragKg = 5f, retrieveSpeed = 1f };
+            switch (reelId)
+            {
+                case 1:
+                    data = new ReelData { name = "소형 릴", maxDragKg = 3f, retrieveSpeed = 0.8f };
+                    break;
+                case 2:
+                    data = new ReelData { name = "대형 릴", maxDragKg = 8f, retrieveSpeed = 1.1f };
+                    break;
+                default:
+                    id = 0;
+                    data = new ReelData { name = "중형 릴", maxDragKg = 5f, retrieveSpeed = 1f };
+                    break;
+            }
         }
     }
 
-    // 낚싯대
+    // 낚싯대 (모델은 모두 5.3m 갯바위 로드, 값은 어림값)
     [Serializable]
     public class FishingRodSpec : FishingGearSpec<RodData>
     {
         public FishingRodSpec(int rodId)
         {
-            id = 0;
+            id = rodId;
             prefab = "FishingRod";
-            data = new RodData { name = "미디엄 2.1m", action = FishingRodAction.Regular, powerKg = 5f, lureG = 20f };
+            switch (rodId)
+            {
+                case 1:
+                    data = new RodData { name = "단단한 로드 5.3m", action = FishingRodAction.Fast, powerKg = 8f, lureG = 35f };
+                    break;
+                case 2:
+                    data = new RodData { name = "부드러운 로드 5.3m", action = FishingRodAction.Slow, powerKg = 3.5f, lureG = 12f };
+                    break;
+                default:
+                    id = 0;
+                    data = new RodData { name = "기본 로드 5.3m", action = FishingRodAction.Regular, powerKg = 5f, lureG = 20f };
+                    break;
+            }
         }
     }
 
-    // 줄에 묶는 장비: 봉돌 · 도래 · 바늘 · 수중찌 · 찌멈춤
+    // 줄에 묶는 장비: 봉돌 · 도래 · 바늘 · 수중찌 · 찌멈춤 (같은 종류는 모델이 같고 값만 다름)
     [Serializable]
     public class FishingItemSpec : FishingGearSpec<RigItemData>
     {
         public FishingItemSpec(RigItemKind kind, int itemId)
         {
-            id = 0;
+            id = itemId;
             switch (kind)
             {
                 case RigItemKind.Sinker:
+                    // 2B 약 0.75g, 1호 약 3.75g (봉돌 호수 관례 값)
                     prefab = "FishingSinker";
-                    data = new RigItemData(kind, "납 봉돌 2g", 2f, 0f, 11340f);
+                    data = itemId switch
+                    {
+                        1 => new RigItemData(kind, "좁쌀봉돌 0.75g", 0.75f, 0f, 11340f),
+                        2 => new RigItemData(kind, "납 봉돌 3.75g", 3.75f, 0f, 11340f),
+                        _ => new RigItemData(kind, "납 봉돌 2g", 2f, 0f, 11340f),
+                    };
                     break;
                 case RigItemKind.Swivel:
                     prefab = "FishingSwivel";
-                    data = new RigItemData(kind, "소형 도래", 0.3f, 3f, 8500f);
+                    data = itemId == 1
+                        ? new RigItemData(kind, "중형 도래", 0.6f, 4f, 8500f)
+                        : new RigItemData(kind, "소형 도래", 0.3f, 3f, 8500f);
                     break;
                 case RigItemKind.UnderwaterFloat:
                     // 0.8호: 봉돌 호수 관례 1호 = 3.75g 으로 물속 침력 약 3.0g (출처표로 확인하지 못한 관례 값)
@@ -91,7 +141,9 @@ namespace ClimbGames.ProjectF
                     break;
                 default:
                     prefab = "FishingHook";
-                    data = new RigItemData(RigItemKind.Hook, "바늘", 0.05f, 5f, 7850f);
+                    data = itemId == 1
+                        ? new RigItemData(RigItemKind.Hook, "큰 바늘", 0.12f, 8f, 7850f)
+                        : new RigItemData(RigItemKind.Hook, "바늘", 0.05f, 5f, 7850f);
                     break;
             }
         }
@@ -137,6 +189,8 @@ namespace ClimbGames.ProjectF
     [Serializable]
     public class FishingBobberSpec : FishingGearSpec<BobberData>
     {
+        public int connectorId;     // 맞는 연결구 스펙 (채비 씬에서 찌와 함께 닮)
+
         // 0 알찌 (구멍찌), 1 고리 막대찌 (찌홀더에 검), 2 고무 막대찌 (찌고무에 꽂음). 모양은 프리팹 모델(RigModelShape)이 정함
         // 굽힘 강성 · 감쇠: 고무 막대찌만 꼬리의 휘는 튜브가 줄 방향으로 되돌림. 나머지는 자유롭게 돌고 약한 감쇠만 (알찌가 뒤집혀 떨어지면 물에서 약 0.7초에 섬)
         public FishingBobberSpec(int bobberId)
@@ -144,6 +198,7 @@ namespace ClimbGames.ProjectF
             if (bobberId == 1)
             {
                 id = 1;
+                connectorId = 3;
                 prefab = "FishingBobberStickRing";
                 data = new BobberData { name = "고리 막대찌", bendStiffness = 0f, bendDamping = 0.2f };
                 return;
@@ -153,12 +208,14 @@ namespace ClimbGames.ProjectF
             {
                 // 강성은 찌의 m·g·r 약 8.5 보다 훨씬 약해 공중에서 찌가 줄 밑으로 늘어지고, 물에서 비스듬한 줄을 따라 거의 기울지 않음
                 id = 2;
+                connectorId = 0;
                 prefab = "FishingBobberStickRubber";
                 data = new BobberData { name = "고무 막대찌", bendStiffness = 0.5f, bendDamping = 0.5f };
                 return;
             }
 
             id = 0;
+            connectorId = 2;
             prefab = "FishingBobber";
             data = new BobberData { name = "알찌", bendStiffness = 0f, bendDamping = 0.2f };
         }
@@ -170,7 +227,8 @@ namespace ClimbGames.ProjectF
     {
         public RigItemKind kind;
         public int specId;
-        [Min(0f)] public float distance;    // 바늘에서 이 장비까지의 줄 길이 (m). 바늘은 0.
+        [Min(0f)] public float distance;    // 바늘에서, 줄에 직접 달리는 모델(막대찌는 연결구)의 가운데까지의 줄 길이 (m). 바늘은 0 (줄이 묶이는 점)
+        [NonSerialized] public int placedOrder;     // 채비 씬에서 놓은 순서 (클수록 나중, 장비마다 다름, 설치 화면에서만 씀)
 
         public RigItem(RigItemKind kind, float distance, int specId = 0)
         {
@@ -183,7 +241,7 @@ namespace ClimbGames.ProjectF
     // 유저의 장비 조합 (채비): 줄에 단 장비 목록과 목줄
     // 저장하는 데이터. 지금 달려 있는 장비는 FishingRig (RigTackle)
     [Serializable]
-    public class RigSetup
+    public partial class RigSetup
     {
         public List<RigItem> items = new List<RigItem>();
         public bool useLeader;      // 도래 아래 구간에 목줄을 씀 (도래가 없으면 전부 원줄)

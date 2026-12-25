@@ -16,6 +16,16 @@ namespace ClimbGames.ProjectF
         {
             Transform parent = UIManager.Instance.transform.FindChildByName("HUD");
             joystick = await AssetManager.InstantiateAsync<VariableJoystick>("PlayerJoystick", parent);
+            // 만드는 사이 씬이 바뀌었으면 남기지 않음
+            if (this == null && joystick != null)
+                Destroy(joystick.gameObject);
+        }
+
+        // 조이스틱은 씬이 바뀌어도 남는 UI 아래에 있으므로 함께 없앰
+        void OnDestroy()
+        {
+            if (joystick != null)
+                Destroy(joystick.gameObject);
         }
 
         void Update()

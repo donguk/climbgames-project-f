@@ -54,7 +54,7 @@ Assets/
 └── ClimbGames/                     
     └── Project F/                  
         ├── Data/                   # 게임 데이터 및 ScriptableObject
-        ├── Scenes/                 # 게임 씬 및 월드 nevmesh (Test/: 채비 물리 테스트 씬 rig_test)
+        ├── Scenes/                 # 게임 씬 및 월드 nevmesh (03_Tackle: 채비 씬, Test/: 채비 물리 테스트 씬 rig_test)
         ├── Scripts/                
         │   ├── AppLauncher/        # 앱 시작 체크 작업        
         │   ├── Fishing/            # 낚시 시스템 루트
@@ -70,6 +70,8 @@ Assets/
         │   │   └── Info/           # 낚시 시뮬레이션 중 전달되는 정보
         │   ├── Model/              # 메모리 데이터 (FishingPlayerModel, FishModel, FishSpec), 장비 스펙과 채비 조합 (FishingGearSpec)
         │   ├── Player/             # 최상위 객체 FishingPlayer (Model·Actor·HookedFish 소유)
+        │   ├── Scene/              # 씬 진입점 (MonoScene)
+        │   ├── Tackle/             # 채비 씬: 작업대(TackleBench), 설치 화면(TackleRigView), 카메라
         │   ├── UI/                 # UI 컴포넌트
         │   └── World/              # 낚시 월드 및 카메라 스크립트
         ├── Tests/

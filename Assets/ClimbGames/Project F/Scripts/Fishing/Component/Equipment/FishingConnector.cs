@@ -19,6 +19,12 @@ namespace ClimbGames.ProjectF
         // 찌 고리가 걸리는 자리. 찌홀더가 아니면 null (찌를 노드에 바로 놓음)
         internal Transform FloatEye => snap != null ? floatEye : null;
 
+        // 줄에 직접 달리는 모델: 줄이 몸통을 지나면 찌, 아니면 연결구 (찌는 옆에 매달림). 채비의 거리는 이 모델의 가운데까지
+        public FishingLineItem GetLineModel(FishingBobber bobber)
+        {
+            return Data.IsLinePassing && bobber != null ? bobber : this;
+        }
+
         private void Awake()
         {
             if (FloatEye == null)

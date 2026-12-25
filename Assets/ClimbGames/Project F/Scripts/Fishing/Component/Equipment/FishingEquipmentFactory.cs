@@ -4,6 +4,7 @@ using UnityEngine;
 namespace ClimbGames.ProjectF
 {
     // 장비 스펙 → 프리팹 인스턴스 (값을 채워서). 채비 조합(RigSetup) 한 벌을 만들어 FishingRig 에 다는 것까지
+    // - 채비의 거리는 모델 가운데까지, FishingRig 의 거리는 물리점까지: 달 때 GetNodeDistance 로 바꿈
     public static class FishingEquipmentFactory
     {
         private const float ConnectorTolerance = 0.001f;    // 찌와 연결구를 같은 자리로 보는 거리 차 (m)
@@ -72,11 +73,33 @@ namespace ClimbGames.ProjectF
             }
         }
 
-        // 줄에 묶는 장비를 먼저, 찌를 나중에 (연결구가 있어야 매닮)
+        // 채비의 거리(바늘에서 model 가운데까지의 줄 길이) → 물리점까지의 거리 (m). 바늘은 재기 시작하는 곳이라 그대로
+        static float GetNodeDistance(RigItem item, FishingLineItem model)
+        {
+            if (item.kind == RigItemKind.Hook || model == null || model.GetLineExtent(out float bottom, out float top) == false)
+                return item.distance;
+            return Mathf.Max(0f, item.distance - (bottom + top) * 0.5f);
+        }
+
+        // 줄에 묶는 장비를 먼저, 찌를 나중에 매닮 (연결구가 있어야 매닮). 구멍 연결구는 찌로 자리를 재므로 찌는 먼저 만들어 둠
         static bool AttachItems(FishingRig rig, RigSetup setup, Transform parent)
         {
             bool isComplete = true;
             var connectors = new List<(FishingConnector equipment, float distance)>();
+            var bobbers = new List<(FishingBobber equipment, RigItem item)>();
+            for (int i = 0; i < setup.items.Count; i++)
+            {
+                RigItem item = setup.items[i];
+                if (item == null || item.kind != RigItemKind.Bobber)
+                    continue;
+
+                var bobber = Create<FishingBobber, BobberData>(new FishingBobberSpec(item.specId), parent);
+                if (bobber != null)
+                    bobbers.Add((bobber, item));
+                else
+                    isComplete = false;
+            }
+
             for (int i = 0; i < setup.items.Count; i++)
             {
                 RigItem item = setup.items[i];
@@ -85,34 +108,38 @@ namespace ClimbGames.ProjectF
 
                 if (item.kind == RigItemKind.Connector)
                 {
-                    isComplete &= AttachConnector(rig, item, parent, connectors) != null;
+                    isComplete &= AttachConnector(rig, item, parent, bobbers, connectors) != null;
                     continue;
                 }
 
                 if (item.kind == RigItemKind.Stopper)
                 {
                     var stopper = Create<FishingStopper, RigItemData>(new FishingItemSpec(item.kind, item.specId), parent);
-                    isComplete &= Keep(stopper, stopper != null && rig.Attach(stopper, item.distance));
+                    isComplete &= Keep(stopper, stopper != null && rig.Attach(stopper, GetNodeDistance(item, stopper)));
                     continue;
                 }
 
                 var equipment = Create<FishingItem, RigItemData>(new FishingItemSpec(item.kind, item.specId), parent);
-                isComplete &= Keep(equipment, equipment != null && rig.Attach(equipment, item.distance));
+                isComplete &= Keep(equipment, equipment != null && rig.Attach(equipment, GetNodeDistance(item, equipment)));
             }
 
-            for (int i = 0; i < setup.items.Count; i++)
-            {
-                RigItem item = setup.items[i];
-                if (item != null && item.kind == RigItemKind.Bobber)
-                    isComplete &= AttachBobber(rig, item, parent, connectors);
-            }
+            for (int i = 0; i < bobbers.Count; i++)
+                isComplete &= AttachBobber(rig, bobbers[i].equipment, bobbers[i].item, parent, bobbers, connectors);
             return isComplete;
         }
 
-        static FishingConnector AttachConnector(FishingRig rig, RigItem item, Transform parent, List<(FishingConnector equipment, float distance)> connectors)
+        static FishingConnector AttachConnector(FishingRig rig, RigItem item, Transform parent, List<(FishingBobber equipment, RigItem item)> bobbers,
+            List<(FishingConnector equipment, float distance)> connectors)
         {
+            FishingBobber bobber = null;
+            for (int i = 0; i < bobbers.Count && bobber == null; i++)
+            {
+                if (Mathf.Abs(bobbers[i].item.distance - item.distance) < ConnectorTolerance)
+                    bobber = bobbers[i].equipment;
+            }
+
             var connector = Create<FishingConnector, ConnectorData>(new FishingConnectorSpec(item.specId), parent);
-            if (Keep(connector, connector != null && rig.Attach(connector, item.distance)) == false)
+            if (Keep(connector, connector != null && rig.Attach(connector, GetNodeDistance(item, connector.GetLineModel(bobber)))) == false)
                 return null;
 
             connectors.Add((connector, item.distance));
@@ -120,7 +147,8 @@ namespace ClimbGames.ProjectF
         }
 
         // 찌: 같은 거리의 빈 연결구에 매닮. 연결구가 없으면 기본 연결구(찌고무)를 만들고 경고, 모두 차 있으면 찌를 버리고 경고
-        static bool AttachBobber(FishingRig rig, RigItem item, Transform parent, List<(FishingConnector equipment, float distance)> connectors)
+        static bool AttachBobber(FishingRig rig, FishingBobber bobber, RigItem item, Transform parent, List<(FishingBobber equipment, RigItem item)> bobbers,
+            List<(FishingConnector equipment, float distance)> connectors)
         {
             FishingConnector connector = null;
             bool hasOccupied = false;
@@ -137,18 +165,17 @@ namespace ClimbGames.ProjectF
             if (connector == null && hasOccupied)
             {
                 Debug.LogWarning($"[FishingEquipmentFactory] 연결구({item.distance:F2}m)에 찌가 이미 있어 찌 하나를 버림");
-                return false;
+                return Keep(bobber, false);
             }
             if (connector == null)
             {
                 Debug.LogWarning($"[FishingEquipmentFactory] 찌({item.distance:F2}m)를 매달 연결구가 없어 기본 연결구를 씀");
-                connector = AttachConnector(rig, new RigItem(RigItemKind.Connector, item.distance), parent, connectors);
+                connector = AttachConnector(rig, new RigItem(RigItemKind.Connector, item.distance), parent, bobbers, connectors);
                 if (connector == null)
-                    return false;
+                    return Keep(bobber, false);
             }
 
-            var bobber = Create<FishingBobber, BobberData>(new FishingBobberSpec(item.specId), parent);
-            return Keep(bobber, bobber != null && rig.Attach(bobber, connector));
+            return Keep(bobber, rig.Attach(bobber, connector));
         }
 
         // 달지 못한 인스턴스는 없앰

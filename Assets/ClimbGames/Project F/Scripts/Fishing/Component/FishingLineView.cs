@@ -73,6 +73,7 @@ namespace ClimbGames.ProjectF
         private int positionCount;
         private int spanCount;              // 채비 전체 구간 수 (안의 구간별 목록은 전체 구간 번호로 씀)
         private int firstSpan;              // 이 줄이 그리는 첫 구간
+        private bool isFading = true;
         private int endSpan;                // 이 줄이 그리는 마지막 구간 + 1 (firstSpan 과 같으면 그리지 않음)
         private float updateMilliseconds;
 
@@ -229,11 +230,11 @@ namespace ClimbGames.ProjectF
 
         // 한 프레임: 이 줄의 구간(FirstSpan 부터 SpanCount 개)마다 물리 점(노드 · 줄 점)을 곡선 하나로 이어 그림. 색 · 굵기는 이 줄의 데이터
         // nodePositions 보간한 노드 위치 (노드 순서), restLengths 같은 비율로 보간한 구간 줄 길이 (구간 순서, null 이면 snapshot 값, 진단 각도에만 씀),
-        // snapshot 가장 최근 스텝 결과, poleTip 로드 모델 끝 (구간 0 부터 그리는 줄의 첫 점, 없으면 팁 노드)
+        // snapshot 가장 최근 스텝 결과, lineTip 줄이 로드에서 나오는 점 (끝 가이드 링, 구간 0 부터 그리는 줄의 첫 점, 없으면 팁 노드)
         // environment 그린 점마다 지면을 조회할 환경 (null 이면 구간 양 끝 노드의 지면 높이를 직선으로 이음)
         // pointPositions 보간한 물리 줄 점 위치 (구간 i 의 점은 snapshot.PointStarts[i] 부터 snapshot.PointCounts[i] 개, null 이면 없음)
         // upperEnds · lowerEnds 구간마다 그릴 위 끝 · 아래 끝 (장비 고리, 채비 전체 구간 순서, null 이거나 모자라면 노드 위치). 곡선의 첫 · 마지막 점만 바뀜
-        public void Apply(IReadOnlyList<Vector3> nodePositions, IReadOnlyList<float> restLengths, RigSnapshot snapshot, Transform poleTip, RaycastFishingEnvironment environment,
+        public void Apply(IReadOnlyList<Vector3> nodePositions, IReadOnlyList<float> restLengths, RigSnapshot snapshot, Transform lineTip, RaycastFishingEnvironment environment,
             IReadOnlyList<Vector3> pointPositions = null, IReadOnlyList<Vector3> upperEnds = null, IReadOnlyList<Vector3> lowerEnds = null)
         {
             if (SpanCount == 0 || nodePositions == null || snapshot == null)
@@ -267,9 +268,9 @@ namespace ClimbGames.ProjectF
                     ClampToNodeGround(i, spanFirsts[i], spanWrittens[i], diameter, snapshot);
             }
 
-            // 줄은 로드 모델 끝에서 시작 (팁 노드와의 틈은 FishingRig.TipGap 으로 봄)
-            if (firstSpan == 0 && poleTip != null && positionCount > 0)
-                positions[0] = poleTip.position;
+            // 줄은 끝 가이드 링에서 시작 (팁 노드는 로드 막대 끝이라 몇 mm 떨어짐)
+            if (firstSpan == 0 && lineTip != null && positionCount > 0)
+                positions[0] = lineTip.position;
 
             ApplyStrands(end);
 
@@ -465,10 +466,16 @@ namespace ClimbGames.ProjectF
             renderer.colorGradient = gradient;
         }
 
+        // 거리에 따라 흐리게 할지 (낚시 화면용). 멀리서 채비 전체를 보는 화면은 끔
+        public void SetFading(bool value)
+        {
+            isFading = value;
+        }
+
         // 점 하나의 불투명도: fadeNearDistance 안은 1, fadeFarDistance 부터 farAlpha, 사이는 거리로 잇기 (카메라가 없으면 1)
         float GetAlpha(Vector3 point)
         {
-            if (hasCamera == false)
+            if (hasCamera == false || isFading == false)
                 return 1f;
             float near = Mathf.Max(0f, fadeNearDistance);
             float far = Mathf.Max(near + 0.01f, fadeFarDistance);

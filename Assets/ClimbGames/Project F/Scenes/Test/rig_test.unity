@@ -618,8 +618,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.FishingRig
   overheadTipLength: 0.25
   pitchingLineLength: 1
-  maxAttachDistance: 2
-  handDistance: 0.1
+  handDistance: 0.05
   itemSlideSpeed: 2
   pitchingHoldDeflection: 0.06
   castingTypeTransitionTime: 0.5

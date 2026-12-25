@@ -13,9 +13,10 @@ namespace ClimbGames.ProjectF
     // - 당기는 쪽 조각이 늘어나 있을 때만, 그 조각이 늘어지기 직전까지 옮김
     //   (늘어진 줄의 당김만으로는 미끄러지지 않음: 물에 누운 줄이 제 무게로 조금씩 흘러 들어가지 않게)
     // - 줄이 몸통을 지나는 찌: 위 조각은 위 구멍에서 끝나고, θ 는 두 구멍에서 꺾인 각의 합. 표시(찌멈춤)는 위 구멍에서 걸림
-    // - 멈춤: 이웃 노드 (구간 하한, 찌는 수중찌 위 · 수중찌는 도래 위에 앉음), 노드 위 가장 가까운 줄 표시 (바늘에서 노드까지 줄 길이 ≤ 표시 거리)
+    // - 멈춤: 이웃 노드 (구간 하한, 찌는 수중찌 위 · 수중찌는 도래 위에 앉음), 노드 위 가장 가까운 줄 표시 (바늘에서 노드까지 줄 길이 ≤ 표시 거리),
+    //   노드 아래 가장 가까운 줄 표시 (줄 길이 ≥ 표시 거리). 아래 표시는 노드와 아래 고정 노드 사이에 있는 것만 봄
     // - 표시를 노드보다 바늘 쪽으로 옮기면(수심을 얕게) 표시가 노드를 바늘 쪽으로 밂 (MaxMarkPushSpeed 까지). 아래 노드도 미끄러지면 함께 밀림
-    //   매듭은 구멍을 지나지 못하므로 노드는 자기 위에 있던 표시를 기억함 (RigNode.stopMark)
+    //   매듭은 구멍을 지나지 못하므로 노드는 자기 위 · 아래에 있던 표시를 기억함 (RigNode.stopMark · lowMark). 아래 표시를 노드보다 로드 쪽으로 옮기면 같은 속도로 노드를 밀어 올림
     // - 이웃한 미끄러지는 노드가 같은 쪽으로 움직이면 묶어서 한 번 더 풂 (SlideRun): 하나씩만 옮기면 둘 사이 짧고 뻣뻣한 줄이
     //   움직인 양을 대부분 되돌려 속도가 붙지 않음 (찌가 앉은 수중찌가 팽팽한 줄에서 초당 0.7mm 로 기어감)
     // - 위치 고정 노드도 미끄러질 수 있음 (고정된 고리 = 도르래)
@@ -56,6 +57,7 @@ namespace ClimbGames.ProjectF
             public bool isTowardHook;               // 바늘 쪽으로 움직임
             public double ratio;                    // 마찰 한도: 노드 한도의 곱
             public double room;                     // 위 멈춤까지 남은 양 (0 이하, 가장 빡빡한 노드, 멈춤이 없으면 −무한대)
+            public double lowRoom;                  // 아래 표시까지 남은 양 (0 이상, 가장 빡빡한 노드, 표시가 없으면 무한대)
         }
 
         // 스텝 시작: 미끄러진 길이를 비움
@@ -90,6 +92,7 @@ namespace ClimbGames.ProjectF
         static void Sweep(RigSimulation simulation, IReadOnlyList<RigSpan> spans, IReadOnlyList<RigLineMark> marks, double deltaTime, bool canPush)
         {
             double lengthBelow = 0.0;   // 구간 i 의 위 노드에서 줄 끝까지 줄 길이 (m)
+            double fixedBelow = 0.0;    // 바로 아래 고정 노드(없으면 줄 끝)에서 줄 끝까지 줄 길이 (m)
             Run run = default;
             for (int i = spans.Count - 1; i >= 1; i--)
             {
@@ -100,21 +103,33 @@ namespace ClimbGames.ProjectF
                 RigNode node = lower.Upper;
                 if (upper.Lower != node || node.IsSliding == false)
                 {
+                    fixedBelow = lengthBelow;
                     run = default;
                     continue;
                 }
 
-                node.stopMark = FindMark(marks, node.stopMark, lengthBelow);
+                node.stopMark = FindMark(marks, node.stopMark, node.lowMark, lengthBelow, fixedBelow);
+                node.lowMark = FindLowMark(marks, node.lowMark, node.stopMark, lengthBelow, fixedBelow);
                 double mark = node.stopMark != null ? node.stopMark.Distance - node.holeLength : double.PositiveInfinity;
                 if (lengthBelow > mark + MarkTolerance)
                 {
                     if (canPush)
-                        lengthBelow -= Push(simulation, spans, i, math.min(lengthBelow - mark, MaxMarkPushSpeed * deltaTime));
+                        lengthBelow -= Push(simulation, spans, i, lengthBelow, math.min(lengthBelow - mark, MaxMarkPushSpeed * deltaTime));
                     run = default;
                     continue;
                 }
 
-                double moved = Slide(simulation, node, upper, lower, lengthBelow, mark, out double ratio);
+                double low = LowDistance(node);
+                if (lengthBelow < low - MarkTolerance)
+                {
+                    // 아래 표시가 노드보다 로드 쪽으로 옮겨짐: 위 멈춤까지만 밀어 올림
+                    if (canPush)
+                        lengthBelow -= Shift(simulation, node, upper, lower, -math.clamp(math.min(low, mark) - lengthBelow, 0.0, MaxMarkPushSpeed * deltaTime));
+                    run = default;
+                    continue;
+                }
+
+                double moved = Slide(simulation, node, upper, lower, lengthBelow, mark, low, out double ratio);
                 lengthBelow -= moved;
                 if (moved == 0.0)
                 {
@@ -125,14 +140,16 @@ namespace ClimbGames.ProjectF
                 // 바로 아래 노드와 같은 쪽으로 움직였으면 묶어서 한 번 더
                 bool isJoined = run.bottom > 0 && run.isTowardHook == moved > 0.0;
                 if (isJoined == false)
-                    run = new Run { bottom = i, isTowardHook = moved > 0.0, ratio = 1.0, room = double.NegativeInfinity };
+                    run = new Run { bottom = i, isTowardHook = moved > 0.0, ratio = 1.0, room = double.NegativeInfinity, lowRoom = double.PositiveInfinity };
                 run.ratio *= ratio;
                 run.room = math.max(run.room, math.min(0.0, lengthBelow - mark));
+                run.lowRoom = math.min(run.lowRoom, math.max(0.0, lengthBelow - low));
                 if (isJoined)
                 {
                     double shift = SlideRun(simulation, spans, i, run);
                     lengthBelow -= shift;
                     run.room = math.min(0.0, run.room - shift);
+                    run.lowRoom = math.max(0.0, run.lowRoom - shift);
                 }
             }
         }
@@ -148,7 +165,7 @@ namespace ClimbGames.ProjectF
 
             pair.ratio = run.ratio;
             double limit = run.isTowardHook
-                ? math.min(pair.upperDistance - pair.upperLength, math.min(pair.lowerLength, lower.RestLength) - RigSpan.MinLength)
+                ? math.min(math.min(pair.upperDistance - pair.upperLength, run.lowRoom), math.min(pair.lowerLength, lower.RestLength) - RigSpan.MinLength)
                 : math.max(math.max(pair.lowerLength - pair.lowerDistance, run.room), RigSpan.MinLength - math.min(pair.upperLength, upper.RestLength));
             double shift = Search(pair, run.isTowardHook == false, limit, out _);
 
@@ -167,19 +184,20 @@ namespace ClimbGames.ProjectF
             return moved;
         }
 
-        // 구간 index 의 위 노드를 바늘 쪽으로 amount(m, 양수) 만큼 밀고 옮긴 양을 돌려줌
+        // 구간 index 의 위 노드(바늘에서 lengthBelow m)를 바늘 쪽으로 amount(m, 양수) 만큼 밀고 옮긴 양을 돌려줌. 아래 표시를 넘지 않음
         // 아래 구간에 자리가 모자라고 아래 노드도 미끄러지면 모자란 만큼 그 노드부터 밂 (찌가 앉은 수중찌도 함께). 고정 장비 위에서는 구간 하한에서 멈춤
-        static double Push(RigSimulation simulation, IReadOnlyList<RigSpan> spans, int index, double amount)
+        static double Push(RigSimulation simulation, IReadOnlyList<RigSpan> spans, int index, double lengthBelow, double amount)
         {
             RigSpan lower = spans[index];
+            amount = math.clamp(lengthBelow - LowDistance(lower.Upper), 0.0, amount);
             double need = amount - (lower.RestLength - RigSpan.MinLength);
             if (need > 0.0 && index + 1 < spans.Count && lower.Lower.IsSliding)
-                Push(simulation, spans, index + 1, need);
+                Push(simulation, spans, index + 1, lengthBelow - lower.RestLength - lower.Lower.holeLength, need);
             return Shift(simulation, lower.Upper, spans[index - 1], lower, amount);
         }
 
-        // 노드 하나: 장력 차가 마찰 한도를 넘은 만큼 옮기고 옮긴 양을 돌려줌 (양수면 노드가 바늘 쪽으로). mark 위 멈춤의 거리 (m, 없으면 무한대), ratio 이 노드의 마찰 한도
-        static double Slide(RigSimulation simulation, RigNode node, RigSpan upper, RigSpan lower, double lengthBelow, double mark, out double ratio)
+        // 노드 하나: 장력 차가 마찰 한도를 넘은 만큼 옮기고 옮긴 양을 돌려줌 (양수면 노드가 바늘 쪽으로). mark · low 위 · 아래 멈춤의 거리 (m, 없으면 무한대 · −무한대), ratio 이 노드의 마찰 한도
+        static double Slide(RigSimulation simulation, RigNode node, RigSpan upper, RigSpan lower, double lengthBelow, double mark, double low, out double ratio)
         {
             ratio = 1.0;
             if (TryGetPair(upper, lower, out Pair pair, out double3 toUpper, out double3 toLower) == false)
@@ -205,9 +223,10 @@ namespace ClimbGames.ProjectF
             else if (pair.Excess(0.0, false) > 0.0 && pair.upperDistance > pair.upperLength)
             {
                 // 위가 당김: 노드가 줄을 타고 바늘 쪽으로 (양수)
-                // 한계: 위 조각이 늘어지기 직전, 아래 조각 · 아래 구간 하한
+                // 한계: 위 조각이 늘어지기 직전, 아래 조각 · 아래 구간 하한, 아래 줄 표시
                 double pieceLimit = pair.lowerLength - RigSpan.MinLength;
                 double otherLimit = math.min(pair.upperDistance - pair.upperLength, lower.RestLength - RigSpan.MinLength);
+                otherLimit = math.min(otherLimit, math.max(0.0, lengthBelow - low));
 
                 shift = Search(pair, false, math.min(pieceLimit, otherLimit), out bool isSaturated);
                 if (isSaturated && lower.HasPoints && pieceLimit < otherLimit)
@@ -343,17 +362,40 @@ namespace ClimbGames.ProjectF
         }
 
         // 노드의 위 멈춤: 노드 위(바늘에서 더 먼 쪽) 가장 가까운 줄 표시와 지금까지의 멈춤(current, 아직 달려 있으면) 가운데 바늘에 가까운 것 (없으면 null)
-        // 지금까지의 멈춤은 노드보다 바늘 쪽으로 옮겨졌어도 봄
-        static RigLineMark FindMark(IReadOnlyList<RigLineMark> marks, RigLineMark current, double lengthBelow)
+        // 지금까지의 멈춤은 노드보다 바늘 쪽으로 옮겨졌어도 봄 (아래 고정 노드(fixedBelow)까지 지나쳤으면 놓음). 아래 멈춤(low)은 보지 않음
+        static RigLineMark FindMark(IReadOnlyList<RigLineMark> marks, RigLineMark current, RigLineMark low, double lengthBelow, double fixedBelow)
         {
             RigLineMark nearest = null;
             for (int i = 0; i < marks.Count; i++)
             {
                 RigLineMark mark = marks[i];
-                if ((mark == current || mark.Distance >= lengthBelow - MarkTolerance) && (nearest == null || mark.Distance < nearest.Distance))
+                bool isAbove = mark == current ? mark.Distance > fixedBelow : mark != low && mark.Distance >= lengthBelow - MarkTolerance;
+                if (isAbove && (nearest == null || mark.Distance < nearest.Distance))
                     nearest = mark;
             }
             return nearest;
+        }
+
+        // 노드의 아래 멈춤: 아래 고정 노드(fixedBelow)와 노드 사이에서 노드에 가장 가까운 줄 표시 (없으면 null)
+        // 지금까지의 멈춤(current)은 노드보다 로드 쪽으로 옮겨졌어도 봄. 위 멈춤(stop)은 보지 않음
+        static RigLineMark FindLowMark(IReadOnlyList<RigLineMark> marks, RigLineMark current, RigLineMark stop, double lengthBelow, double fixedBelow)
+        {
+            RigLineMark nearest = null;
+            for (int i = 0; i < marks.Count; i++)
+            {
+                RigLineMark mark = marks[i];
+                if (mark == stop || mark.Distance <= fixedBelow || (mark != current && mark.Distance >= lengthBelow))
+                    continue;
+                if (nearest == null || mark.Distance > nearest.Distance)
+                    nearest = mark;
+            }
+            return nearest;
+        }
+
+        // 아래 멈춤의 거리 (m, 없으면 −무한대)
+        static double LowDistance(RigNode node)
+        {
+            return node.lowMark != null ? node.lowMark.Distance : double.NegativeInfinity;
         }
     }
 }

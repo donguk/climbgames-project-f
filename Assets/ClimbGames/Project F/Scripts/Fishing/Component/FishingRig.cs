@@ -38,7 +38,7 @@ namespace ClimbGames.ProjectF
         private readonly List<Vector3> lineLowerEnds = new List<Vector3>();     // 구간 순서, 화면 줄 아래 끝 (아래 장비의 로드 쪽 고리, 없으면 노드)
         private readonly List<int> lineBreakNodes = new List<int>();            // 화면 줄을 끊는 노드 (로드 쪽 · 바늘 쪽 고리가 다른 장비)
         private int leaderSpan;                                                 // 목줄이 그리는 첫 구간 (가장 아래 도래 아래 구간, 목줄이나 도래가 없으면 구간 수)
-        private readonly List<Vector3> guidePoints = new List<Vector3>();       // 로드 안 화면 줄 점 (릴 롤러 → 가이드 → 로드 끝)
+        private readonly List<Vector3> guidePoints = new List<Vector3>();       // 로드 안 화면 줄 점 (릴 롤러 → 가이드 → 끝 가이드 링)
 
         private RaycastFishingEnvironment environment;
         private RigSnapshot previous = new RigSnapshot();
@@ -158,6 +158,7 @@ namespace ClimbGames.ProjectF
 
             Transform poleTip = Bender.PoleTip;
             tipGap = poleTip != null ? Vector3.Distance(poleTip.position, renderPositions[0]) : 0f;
+            Transform lineTip = rod != null && rod.LineTip != null ? rod.LineTip : poleTip;
 
             ApplyItems(Time.deltaTime);
             UpdateReel();
@@ -167,12 +168,12 @@ namespace ClimbGames.ProjectF
                 ApplyStoppers(Time.deltaTime);
                 if (line != null)
                 {
-                    line.Apply(renderPositions, renderRestLengths, current, poleTip, Environment, renderPointPositions, lineUpperEnds, lineLowerEnds);
-                    UpdateGuidePoints(poleTip);
+                    line.Apply(renderPositions, renderRestLengths, current, lineTip, Environment, renderPointPositions, lineUpperEnds, lineLowerEnds);
+                    UpdateGuidePoints(lineTip);
                     line.ApplyGuides(guidePoints);
                 }
                 if (leader != null)
-                    leader.Apply(renderPositions, renderRestLengths, current, poleTip, Environment, renderPointPositions, lineUpperEnds, lineLowerEnds);
+                    leader.Apply(renderPositions, renderRestLengths, current, lineTip, Environment, renderPointPositions, lineUpperEnds, lineLowerEnds);
             }
         }
 
@@ -188,11 +189,11 @@ namespace ClimbGames.ProjectF
             reelReleased = 0f;
         }
 
-        // 로드 안 줄의 점: 릴 롤러 → 로드 가이드 (손잡이 → 끝) → 로드 끝 (바깥 줄 첫 점). 로드나 줄이 없으면 비움 (숨김)
-        void UpdateGuidePoints(Transform poleTip)
+        // 로드 안 줄의 점: 릴 롤러 → 로드 가이드 (손잡이 → 끝). 마지막은 끝 가이드 링 lineTip (바깥 줄 첫 점). 로드나 줄이 없으면 비움 (숨김)
+        void UpdateGuidePoints(Transform lineTip)
         {
             guidePoints.Clear();
-            if (rod == null || line == null || poleTip == null)
+            if (rod == null || line == null || lineTip == null)
                 return;
 
             Transform exit = reel != null ? reel.LineExit : null;
@@ -202,10 +203,10 @@ namespace ClimbGames.ProjectF
             IReadOnlyList<Transform> guides = rod.LineGuides;
             for (int i = 0; i < guides.Count; i++)
             {
-                if (guides[i] != null && guides[i].position.IsFinite())
+                if (guides[i] != null && guides[i] != lineTip && guides[i].position.IsFinite())
                     guidePoints.Add(guides[i].position);
             }
-            guidePoints.Add(poleTip.position);
+            guidePoints.Add(lineTip.position);
         }
 
         void OnDisable()

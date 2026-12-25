@@ -44,10 +44,11 @@ namespace ClimbGames.ProjectF
             model.DragKg.Subscribe(SetDrag).AddTo(disposables);     // 노브가 바뀌면(파이팅 중에도) 바로 릴에 반영
             events.Receive<FishingEvent.OnPullOut>().Subscribe(OnPullOut).AddTo(disposables);   // 회수: 줄을 감아 채비(와 물고기)를 들어 올림
 
+            // 줄을 타는 찌 · 수중찌는 다 내려간 자리에서 시작.
             // 장비는 처음 한 번만 만듦. 다시 들어오면 달려 있던 장비 그대로 (드랙 노브만 기본값으로)
             if (fishingRig.Equipments.Count > 0)
                 ResetDrag();
-            else if (FishingEquipmentFactory.AttachAll(fishingRig, model.Gear, model.Rig, fishingCharacter.RodHandle) == false)
+            else if (FishingEquipmentFactory.AttachAll(fishingRig, model.Gear, model.Rig?.CreateSettled(), fishingCharacter.RodHandle) == false)
                 Debug.LogError("[FishingActor] 달지 못한 장비가 있습니다. (장비 프리팹 주소 확인)");
             await UniTask.NextFrame();
 

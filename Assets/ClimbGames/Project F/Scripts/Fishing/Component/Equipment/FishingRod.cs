@@ -20,5 +20,18 @@ namespace ClimbGames.ProjectF
         public FishingRodBender Bender => bender;
         public Transform ReelSeat => reelSeat;
         public IReadOnlyList<Transform> LineGuides => lineGuides;
+        // 줄이 로드에서 나오는 점 (화면): 끝 가이드 링. 가이드가 없으면 로드 막대 끝
+        public Transform LineTip
+        {
+            get
+            {
+                for (int i = lineGuides.Length - 1; i >= 0; i--)
+                {
+                    if (lineGuides[i] != null)
+                        return lineGuides[i];
+                }
+                return poleTip;
+            }
+        }
     }
 }

@@ -29,7 +29,7 @@ namespace ClimbGames.ProjectF
         private readonly List<RigSpan> segments = new List<RigSpan>();     // 실제로 푸는 구간: 줄 점이 없는 구간 그대로, 있으면 그 조각들
         private readonly List<IRigForce> forces = new List<IRigForce>();
         private readonly List<RigHingedBody> hingedBodies = new List<RigHingedBody>();    // 노드에 경첩으로 붙은 몸체 (찌)
-        private readonly List<RigLineMark> marks = new List<RigLineMark>();     // 줄 위 표시 (찌멈춤): 미끄러지는 노드의 위 멈춤
+        private readonly List<RigLineMark> marks = new List<RigLineMark>();     // 줄 위 표시 (찌멈춤): 미끄러지는 노드의 위 · 아래 멈춤
         private readonly SpanSolver solver = new SpanSolver();
         private readonly double3[] sagPoints = new double3[SagSampleCount + 1];
         private readonly double[] sagLengths = new double[SagSampleCount + 1];
@@ -191,7 +191,7 @@ namespace ClimbGames.ProjectF
             return null;
         }
 
-        // 줄 위 표시를 바늘에서 distance(m) 자리에 둠: 미끄러지는 노드는 바로 위 표시를 넘어 바늘에서 멀어지지 못함 (RigSlider)
+        // 줄 위 표시를 바늘에서 distance(m) 자리에 둠: 미끄러지는 노드는 바로 위 · 아래 표시를 넘지 못함 (RigSlider)
         public RigLineMark AddMark(float distance)
         {
             var mark = new RigLineMark(distance);
@@ -1067,6 +1067,9 @@ namespace ClimbGames.ProjectF
                 int index = nodes[i].stopMark != null ? marks.IndexOf(nodes[i].stopMark) : -1;
                 if (index >= 0)
                     clone.nodes[i].stopMark = clone.marks[index];
+                index = nodes[i].lowMark != null ? marks.IndexOf(nodes[i].lowMark) : -1;
+                if (index >= 0)
+                    clone.nodes[i].lowMark = clone.marks[index];
             }
 
             for (int i = 0; i < forces.Count; i++)

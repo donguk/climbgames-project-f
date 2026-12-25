@@ -22,6 +22,7 @@ namespace ClimbGames.ProjectF
         public Transform LineHole => lineHole;
         // 줄이 몸통을 지나는 구멍찌로 그림: 위 구멍이 있고 줄이 몸통을 지나는 연결구에 매달림
         public bool IsLinePassing => lineHole != null && Attachment != null && Attachment.IsLinePassing;
+        protected override Vector3 NodePoint => Shape.Tail;
         private RigModelShape Shape => shape != null ? shape : shape = GetComponent<RigModelShape>();
 
         internal void SetConnector(FishingConnector value)

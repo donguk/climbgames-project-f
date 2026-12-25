@@ -10,6 +10,9 @@ namespace ClimbGames.ProjectF
         private Renderer[] renderers;
         private bool isVisible = true;
 
+        // 화면 줄 위에 보이는지 (풀린 줄보다 멀면 거짓)
+        public bool IsVisible => isVisible;
+
         // 모델을 보이거나 숨김 (오브젝트는 켠 채: 채비 물리가 있는 동안 켜 두는 것은 FishingRig 이 맡음)
         internal void SetVisible(bool value)
         {

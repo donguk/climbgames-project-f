@@ -24,14 +24,14 @@ namespace ClimbGames.ProjectF
         [Header("Handling (값은 옛 줄 프리팹에서 가져옴)")]
         [Tooltip("오버헤드 대기: 팁 ~ 첫 장비 줄 길이 (m, 미끄러지는 찌는 수중찌 · 도래 위에 앉았을 때)")]
         [SerializeField, Range(0.05f, 2f)] private float overheadTipLength = 0.25f;
+        [Tooltip("오버헤드 대기: 장비를 바늘에서 이 길이(m) 안으로 모음 (긴 채비가 땅에 눕지 않게). 모으는 방식은 피칭과 같고, 던질 때 원래 길이로 폄")]
+        [SerializeField, Range(0.2f, 4f)] private float overheadLineLength = 1.5f;
         [Tooltip("피칭 → 오버헤드: 채비를 팁 아래로 옮기다 멈출 때 감속 (m/s²). 중력(9.8)에 가까우면 찌가 관성으로 줄을 타고 올라가 수중찌와 벌어짐. 작을수록 전환이 느림")]
         [SerializeField, Range(1f, 9f)] private float carryDeceleration = 6f;
-        [Tooltip("피칭 대기: 장비를 이 길이(m) 안으로 모음. 장비 위치 = 이 길이 × (바늘에서의 거리 / 최대 설치 거리)")]
+        [Tooltip("피칭 대기: 장비를 바늘에서 이 길이(m) 안으로 모음. 채비가 이보다 길면 가장 먼 장비가 이 길이에 오도록 같은 비율로 줄이고, 짧으면 그대로")]
         [SerializeField, Range(0.2f, 3f)] private float pitchingLineLength = 1f;
-        [Tooltip("장비를 달 수 있는 바늘에서의 최대 거리 (m)")]
-        [SerializeField, Range(0.5f, 10f)] private float maxAttachDistance = 2f;
-        [Tooltip("손이 잡는 위치: 바늘에서의 거리 (m, 피칭에서는 위 비율로 줄어듦)")]
-        [SerializeField, Range(0.02f, 1f)] private float handDistance = 0.1f;
+        [Tooltip("손이 잡는 위치: 바늘에서의 거리 (m)")]
+        [SerializeField, Range(0.02f, 0.5f)] private float handDistance = 0.05f;
         [Tooltip("장비가 줄을 따라 미끄러지는 속도 (m/s)")]
         [SerializeField, Range(0.1f, 10f)] private float itemSlideSpeed = 2f;
         [Tooltip("피칭 대기: 줄을 잡아 로드가 휘는 양 = 팁 처짐 / 로드 길이")]
@@ -164,8 +164,7 @@ namespace ClimbGames.ProjectF
             // 손 노드는 바늘 위 구간의, 바늘에서 잡는 거리만큼 떨어진 줄 위에서 시작
             var spans = Simulation.Spans;
             RigSpan span = spans[spans.Count - 1];
-            float holdDistance = pitchingLineLength * Mathf.Clamp01(handDistance / maxAttachDistance);
-            handNode = Simulation.InsertNode(span, HandNodeName, HandNodeMass, span.RestLength - holdDistance, true);
+            handNode = Simulation.InsertNode(span, HandNodeName, HandNodeMass, span.RestLength - handDistance, true);
             if (handNode == null)
             {
                 handTimer = 0f;
@@ -220,17 +219,17 @@ namespace ClimbGames.ProjectF
             return true;
         }
 
-        // 장비 거리 상한 (m): 줄 위 장비는 maxAttachDistance, 찌멈춤(수심)은 받지 않음 (RigTackle.MaxItemDistance 까지)
+        // 장비 거리 상한 (m): 줄 위 장비는 RigSetup.MaxItemDistance, 찌멈춤(수심)은 받지 않음 (RigTackle.MaxItemDistance 까지)
         float LimitDistance(RigAttachment attachment, float distance)
         {
-            return attachment.IsMark ? distance : Mathf.Min(distance, maxAttachDistance);
+            return attachment.IsMark ? distance : Mathf.Min(distance, RigSetup.MaxItemDistance);
         }
 
         // SetItemDistance 가 맞추는 거리 (m): 고정 장비는 목표 거리, 미끄러지는 장비는 위 찌멈춤의 거리. 없으면 음수
         public float GetItemWantedDistance(RigItemKind kind)
         {
             RigAttachment attachment = FindAdjusted(kind);
-            return attachment != null ? (attachment.IsMark ? tackle.GetCurrentDistance(attachment) : attachment.Distance) : -1f;
+            return attachment != null ? attachment.Distance : -1f;
         }
 
         // kind 장비의 지금 바늘에서의 거리 (m). 없으면 음수.
@@ -523,7 +522,7 @@ namespace ClimbGames.ProjectF
             reel.SetMaxLength(float.PositiveInfinity);
         }
 
-        // 던질 준비 (실제 채비와 계획용 복제본에 같은 처리): 손을 놓고, 피칭으로 모아 둔 장비 사이 줄을 원래 길이로 풀고, 늘어난 줄을 풀고, 릴을 프리스풀로
+        // 던질 준비 (실제 채비와 계획용 복제본에 같은 처리): 손을 놓고, 대기에서 모아 둔 장비 사이 줄을 원래 길이로 풀고, 늘어난 줄을 풀고, 릴을 프리스풀로
         void PrepareCast(RigSimulation target, RigNode hand)
         {
             RemoveHand(target, hand);
@@ -549,10 +548,10 @@ namespace ClimbGames.ProjectF
             return tackle.Slide(itemSlideSpeed * deltaTime, handNode != null);
         }
 
-        // 피칭 대기에서는 장비를 pitchingLineLength 안으로 모은 위치가 목표
+        // 대기에서는 장비를 피칭 pitchingLineLength, 오버헤드 overheadLineLength 안으로 모은 위치가 목표
         void SyncGather()
         {
-            tackle.SetGather(IsHeld ? pitchingLineLength : 0f, maxAttachDistance);
+            tackle.SetGather(isOverhead ? overheadLineLength : IsHeld ? pitchingLineLength : 0f);
         }
 
         // 피칭 대기: 로드가 목표 처짐만큼 휘는 줄 길이로 팁 쪽 구간을 맞춤
