@@ -26,7 +26,7 @@ namespace ClimbGames.ProjectF
         [Tooltip("장비 노드 이름을 표시")]
         [SerializeField] private bool drawNodeLabels;
 
-        private readonly List<(FishingLineItem item, int node)> nodeItems = new List<(FishingLineItem item, int node)>();  // 줄에 다는 장비와 그 노드 번호 (찌는 연결구와 같은 노드)
+        private readonly List<(FishingLineItem item, int node)> nodeItems = new List<(FishingLineItem item, int node)>();  // 줄에 다는 장비와 그 노드 번호
         private readonly List<FishingStopper> stopperItems = new List<FishingStopper>();    // 노드 없이 줄 위 표시에 놓는 찌멈춤
 
         private readonly List<Vector3> renderHingedDirections = new List<Vector3>();   // 노드 순서, 이번 프레임에 보간한 경첩 몸체 축 (없으면 zero)
@@ -335,7 +335,7 @@ namespace ClimbGames.ProjectF
                     int node = IndexOfNode(item.Attachment.Node);
                     nodeItems.Add((item, node));
                     // 구멍찌도 끊음: 로드 쪽 줄은 위 구멍에서 끝나고 바늘 쪽 줄은 꼬리(노드)에서 시작
-                    bool splits = item.SplitsLine || (item is FishingBobber bobber && bobber.IsLinePassing);
+                    bool splits = item.SplitsLine || (item is FishingInlineBobber bobber && bobber.IsLinePassing);
                     if (splits && node > 0 && lineBreakNodes.Contains(node) == false)
                         lineBreakNodes.Add(node);
                     // 목줄은 가장 아래 도래 아래 구간부터 (물리의 RigTackle.ApplyLines 와 같은 규칙)
@@ -586,7 +586,7 @@ namespace ClimbGames.ProjectF
                 if (item.UpperTie != null && item.UpperTie.position.IsFinite())
                     lineLowerEnds[node - 1] = item.UpperTie.position;
                 // 구멍찌: 로드 쪽 줄이 위 구멍으로 들어가 몸통을 지나 꼬리(노드)로 나옴 (몸통 안 줄은 가려짐)
-                if (item is FishingBobber bobber && bobber.IsLinePassing && bobber.LineHole.position.IsFinite())
+                if (item is FishingInlineBobber bobber && bobber.IsLinePassing && bobber.LineHole.position.IsFinite())
                     lineLowerEnds[node - 1] = bobber.LineHole.position;
             }
         }

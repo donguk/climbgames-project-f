@@ -9,7 +9,7 @@ namespace ClimbGames.ProjectF
     // - 뼈대는 로드 + 줄: 둘 다 있을 때만 Build 로 시뮬레이션(팁 — 줄 끝)이 생기고, 하나를 떼면 사라짐. 나머지 장비 목록은 남음
     // - 줄 끝 노드는 늘 있음: 값 = 바늘(없으면 맨줄 끝) + 물고기. 바늘과 물고기가 같은 노드 값을 서로 덮지 않게 ApplyEnd 한 곳에서만 정함
     // - 줄 위 장비는 목표 거리를 가지며 순서가 바뀌지 않음 (이웃을 넘지 않게 자름). 달 때 줄 길이는 늘리지 않고, 목표 자리까지는 Slide 로 미끄러짐
-    // - 미끄러지는 장비(구멍찌 연결구 · 수중찌)는 목표 거리가 없음: 자리는 장력 · 마찰 · 찌멈춤이 정하고(RigSlider), 거리는 Slide 가 지금 자리로 맞춤
+    // - 미끄러지는 장비(구멍찌 · 찌홀더 · 수중찌)는 목표 거리가 없음: 자리는 장력 · 마찰 · 찌멈춤이 정하고(RigSlider), 거리는 Slide 가 지금 자리로 맞춤
     //   고정 장비가 바늘에서 멀어지는데 바로 위 미끄러지는 장비에 막히면 그 장비를 밀어 올림
     // - 찌멈춤은 노드가 아니라 줄 위 표시 (stoppers, RigLineMark): 거리 = 표시 자리, 줄 길이 · 장비 순서와 상관없음
     // 데이터는 복사해서 가지므로, 넘긴 쪽이 값을 바꾸면 Set... 을 다시 불러야 함
@@ -58,7 +58,7 @@ namespace ClimbGames.ProjectF
         public EndPullForce EndPull => endPull;
         public FishThrustForce FishThrust => fishThrust;
         public CastGuideForce CastGuide => castGuide;
-        // 줄 위 장비 (팁에서 가까운 순). 바늘은 Hook, 찌는 연결구의 Child
+        // 줄 위 장비 (팁에서 가까운 순). 바늘은 Hook
         public IReadOnlyList<RigAttachment> Attachments => attachments;
         // 찌멈춤 (줄 위 표시, 단 순서)
         public IReadOnlyList<RigAttachment> Stoppers => stoppers;
@@ -193,8 +193,8 @@ namespace ClimbGames.ProjectF
             ApplyLines();
             for (int i = 0; i < attachments.Count; i++)
             {
-                if (attachments[i].child != null)
-                    CreateBody(attachments[i].child, -down);     // 처음엔 줄을 따라 위로 (곧 제 무게로 기욺)
+                if (attachments[i].data is BobberData)
+                    CreateBody(attachments[i], -down);      // 처음엔 줄을 따라 위로 (곧 제 무게로 기욺)
             }
 
             // 릴: 팁 쪽 구간의 줄 길이를 맡음. 처음엔 잠금.
@@ -230,8 +230,7 @@ namespace ClimbGames.ProjectF
             for (int i = 0; i < attachments.Count; i++)
             {
                 attachments[i].node = null;
-                if (attachments[i].child != null)
-                    attachments[i].child.body = null;
+                attachments[i].body = null;
             }
             for (int i = 0; i < stoppers.Count; i++)
                 stoppers[i].mark = null;
@@ -241,9 +240,9 @@ namespace ClimbGames.ProjectF
 
         // 장비 달고 떼기 ------------------------------------------------------
 
-        // 줄 위 장비(봉돌 · 도래 · 연결구 · 수중찌), 찌멈춤이나 바늘을 닮. distance 바늘에서의 목표 거리 (m, 바늘은 무시)
+        // 줄 위 장비(봉돌 · 도래 · 수중찌), 찌멈춤이나 바늘을 닮. distance 바늘에서의 목표 거리 (m, 바늘은 무시)
         // 미끄러지는 장비는 그 자리에 처음 놓이고, 찌멈춤은 그 자리에 줄 표시를 둠
-        // 이미 바늘이 있는데 바늘을 달거나, 찌를 달거나(AttachBobber), 값이 없으면 null
+        // 이미 바늘이 있는데 바늘을 달거나, 값이 없거나, 찌의 줄에 다는 부분만 넘기면(찌는 BobberData 로 닮) null
         public RigAttachment Attach(RigItemData data, float distance)
         {
             if (data == null || data.kind == RigItemKind.Bobber)
@@ -269,13 +268,30 @@ namespace ClimbGames.ProjectF
                 return hook;
             }
 
+            return AttachToLine(new RigAttachment(data.kind, data.Clone()), distance);
+        }
+
+        // 찌를 닮: 줄 위 노드(BobberData.mount)와 거기 매달린 몸체를 함께 만듦. 값이 없으면 null
+        public RigAttachment Attach(BobberData data, float distance)
+        {
+            if (data == null || data.mount == null)
+                return null;
+
+            RigAttachment attachment = AttachToLine(new RigAttachment(RigItemKind.Bobber, data.Clone()), distance);
+            if (attachment != null && simulation != null)
+                CreateBody(attachment, GetUpDirection());
+            return attachment;
+        }
+
+        // 줄 위 노드를 넣고 목록에 더함. 넣을 구간이 없으면 null
+        RigAttachment AttachToLine(RigAttachment attachment, float distance)
+        {
             // 목표 거리가 같으면 먼저 달린 장비의 아래(바늘 쪽)로
             distance = MathUtility.ClampFinite(distance, 0f, MaxItemDistance, 0f);
             int index = 0;
             while (index < attachments.Count && attachments[index].distance >= distance)
                 index++;
 
-            var attachment = new RigAttachment(data.kind, data.Clone());
             if (simulation != null)
             {
                 attachment.node = InsertNode(attachment, index, distance);
@@ -291,20 +307,7 @@ namespace ClimbGames.ProjectF
             return attachment;
         }
 
-        // 찌를 연결구에 매닮. 연결구가 달려 있지 않거나 이미 찌가 있으면 null
-        public RigAttachment AttachBobber(BobberData data, RigAttachment connector)
-        {
-            if (data == null || connector == null || connector.isAttached == false || (connector.data is ConnectorData) == false || connector.child != null)
-                return null;
-
-            var attachment = new RigAttachment(RigItemKind.Bobber, data.Clone()) { isAttached = true, parent = connector };
-            connector.child = attachment;
-            if (simulation != null)
-                CreateBody(attachment, GetUpDirection());
-            return attachment;
-        }
-
-        // 장비를 뗌. 연결구를 떼면 매달린 찌도 떨어짐. 줄 길이 합과 다른 장비의 움직임은 그대로
+        // 장비를 뗌. 줄 길이 합과 다른 장비의 움직임은 그대로
         public bool Detach(RigAttachment attachment)
         {
             if (attachment == null || attachment.isAttached == false)
@@ -322,14 +325,6 @@ namespace ClimbGames.ProjectF
                 return true;
             }
 
-            if (attachment.parent != null)
-            {
-                if (simulation != null)
-                    simulation.DetachHingedBody(attachment.body);
-                ReleaseChild(attachment.parent);
-                return true;
-            }
-
             if (attachment.IsMark)
             {
                 if (stoppers.Remove(attachment) == false)
@@ -343,9 +338,9 @@ namespace ClimbGames.ProjectF
             if (attachments.Contains(attachment) == false || (simulation != null && simulation.RemoveNode(attachment.node) == false))
                 return false;
 
-            ReleaseChild(attachment);
             attachments.Remove(attachment);
             attachment.node = null;
+            attachment.body = null;
             attachment.isAttached = false;
             ApplyLines();
             return true;
@@ -356,26 +351,22 @@ namespace ClimbGames.ProjectF
         {
             if (attachment == null || attachment.isAttached == false || data == null || data.GetType() != attachment.data.GetType())
                 return false;
-            if (data is RigItemData item && item.kind != attachment.Kind)
+            if ((data is RigItemData item && item.kind != attachment.Kind) || (data is BobberData bobber && bobber.mount == null))
                 return false;
 
             attachment.data = data.Clone();
             if (attachment == hook)
                 ApplyEnd();
-            else if (attachment.parent != null)
-                ApplyBody(attachment);
             else
                 ApplyNode(attachment);
             return true;
         }
 
-        // 바늘에서의 목표 거리 (m): 이웃 장비를 넘지 않게 자름. 찌는 연결구의 거리를 바꿈, 찌멈춤은 줄 표시를 옮김
+        // 바늘에서의 목표 거리 (m): 이웃 장비를 넘지 않게 자름. 찌멈춤은 줄 표시를 옮김
         // 찌멈춤을 거기 걸리는 찌보다 바늘 쪽으로 옮기면 찌가 줄을 따라 함께 밀림 (RigSlider). 아래 고정 장비 위에 미끄러지는 장비가 앉을 자리는 남김
         // 바늘, 미끄러지는 장비(자리는 물리가 정함: 수심은 찌멈춤을 옮김), 유한하지 않은 값은 false
         public bool SetDistance(RigAttachment attachment, float distance)
         {
-            if (attachment != null && attachment.parent != null)
-                attachment = attachment.parent;
             if (attachment == null || float.IsFinite(distance) == false)
                 return false;
 
@@ -411,8 +402,6 @@ namespace ClimbGames.ProjectF
             {
                 if (attachments[i].Kind == kind)
                     return attachments[i];
-                if (attachments[i].child != null && attachments[i].child.Kind == kind)
-                    return attachments[i].child;
             }
             return null;
         }
@@ -648,14 +637,13 @@ namespace ClimbGames.ProjectF
             if (attachment.node == null)
                 return;
 
-            var data = (RigItemData)attachment.data;
-            attachment.node.Name = data.name;
+            RigItemData data = attachment.LineData;
+            attachment.node.Name = attachment.Name;
             attachment.node.SetMass(data.Mass);
             attachment.node.SetShape(data.Shape);
             attachment.node.SetMaterial(data.Material);
             attachment.node.SetSliding(data.isSliding, data.SlideFriction);
-            if (attachment.child != null)
-                ApplyBody(attachment.child);     // 연결 굽힘 값은 연결구가 가짐
+            ApplyBody(attachment);
         }
 
         // 줄 끝 노드 = 바늘(없으면 맨줄 끝) + 물고기
@@ -678,10 +666,9 @@ namespace ClimbGames.ProjectF
         void CreateBody(RigAttachment attachment, Vector3 direction)
         {
             var data = (BobberData)attachment.data;
-            var connector = (ConnectorData)attachment.parent.data;
-            float link = connector.LinkLength;
-            attachment.body = new RigHingedBody(data.name, data.Mass, link + data.CenterOfMass, data.GetShape(link), data.Material, data.BendStiffness, data.BendDamping, connector.IsLinePassing);
-            if (simulation.AttachHingedBody(attachment.parent.node, attachment.body))
+            float link = data.mount.LinkLength;
+            attachment.body = new RigHingedBody(data.name, data.Mass, link + data.CenterOfMass, data.GetShape(link), data.Material, data.BendStiffness, data.BendDamping, data.mount.IsLinePassing);
+            if (simulation.AttachHingedBody(attachment.node, attachment.body))
                 attachment.body.SetDirection(direction);
         }
 
@@ -691,22 +678,8 @@ namespace ClimbGames.ProjectF
                 return;
 
             var data = (BobberData)attachment.data;
-            var connector = (ConnectorData)attachment.parent.data;
-            float link = connector.LinkLength;
-            attachment.body.Configure(data.Mass, link + data.CenterOfMass, data.GetShape(link), data.Material, data.BendStiffness, data.BendDamping, connector.IsLinePassing);
-        }
-
-        // parent 에 매달린 장비를 놓음 (없으면 그대로)
-        static void ReleaseChild(RigAttachment parent)
-        {
-            RigAttachment child = parent.child;
-            if (child == null)
-                return;
-
-            parent.child = null;
-            child.parent = null;
-            child.body = null;
-            child.isAttached = false;
+            float link = data.mount.LinkLength;
+            attachment.body.Configure(data.Mass, link + data.CenterOfMass, data.GetShape(link), data.Material, data.BendStiffness, data.BendDamping, data.mount.IsLinePassing);
         }
 
         // 자리 계산 ------------------------------------------------------------
@@ -814,10 +787,10 @@ namespace ClimbGames.ProjectF
             return lower;
         }
 
-        // 줄이 몸통을 지나는 찌를 매단 연결구면 몸통 안에 들어가는 줄 길이 (m), 아니면 0
+        // 줄이 몸통을 지나는 찌면 몸통 안에 들어가는 줄 길이 (m), 아니면 0
         static float GetHoleLength(RigAttachment attachment)
         {
-            return attachment.IsLinePassing && attachment.child != null && attachment.child.data is BobberData bobber ? bobber.Shape.Length : 0f;
+            return attachment.IsLinePassing && attachment.data is BobberData bobber ? bobber.Shape.Length : 0f;
         }
 
         // index 부터 이어진 미끄러지는 장비의 기억한 자리를 limit(m, 바늘에서) 안으로. 아래 장비는 줄 길이 하한만큼씩 더 아래

@@ -433,9 +433,9 @@ namespace ClimbGames.ProjectF.Tests
             Assert.AreEqual(MarkDistance, RigTackle.GetLengthBelow(simulation, ring), 0.005f, "표시 자리에서 멈춤");
         }
 
-        // 고정된 고리(위치 고정 연결구)에서도 위 줄이 찌 머리를 당겨 줄 방향으로 세움
+        // 고정된 고리(위치 고정 노드)에서도 위 줄이 찌 머리를 당겨 줄 방향으로 세움
         [Test]
-        public void LinePassing_KinematicConnector_AlignsBody()
+        public void LinePassing_KinematicNode_AlignsBody()
         {
             RigSimulation simulation = CreateHeldLine(5f, 0.45f, out _, out RigHingedBody body);
             Run(simulation, 0.1f);
@@ -465,16 +465,16 @@ namespace ClimbGames.ProjectF.Tests
             Assert.Greater(Vector3.Angle(body.Direction, up), 45f, "줄에 맞추지 않음");
         }
 
-        // 연결구 데이터: 미끄러짐과 줄이 지나는 곳은 따로. 고정 연결구는 몸통 통과로 두어도 꼬리 한 점
+        // 찌의 줄에 다는 부분: 미끄러짐과 줄이 지나는 곳은 따로. 고정찌는 몸통 통과로 두어도 꼬리 한 점
         [Test]
-        public void ConnectorData_LinePath()
+        public void BobberMountData_LinePath()
         {
-            var ring = new ConnectorData();
+            var ring = new BobberMountData();
             ring.WithSliding(Friction);
             Assert.IsFalse(ring.IsLinePassing, "찌홀더");
-            Assert.IsTrue(new ConnectorData().WithLinePassing(Friction).IsLinePassing, "구멍");
-            Assert.IsFalse(new ConnectorData { linePath = ConnectorLinePath.ThroughBody }.IsLinePassing, "고정 연결구");
-            Assert.AreEqual(ConnectorLinePath.ThroughBody, ((ConnectorData)CreateHole().Clone()).linePath, "복사");
+            Assert.IsTrue(new BobberMountData().WithLinePassing(Friction).IsLinePassing, "구멍");
+            Assert.IsFalse(new BobberMountData { linePath = BobberLinePath.ThroughBody }.IsLinePassing, "고정찌");
+            Assert.AreEqual(BobberLinePath.ThroughBody, ((BobberData)new BobberData { mount = CreateHole() }.Clone()).mount.linePath, "복사");
         }
 
         // 14. 떨어진 두 유동 노드 사이에 줄 점이 있어도 위 노드가 아래 노드 위까지 내려감 (줄 점이 떨면 노드를 붙잡아 중간에 걸림)
@@ -613,9 +613,9 @@ namespace ClimbGames.ProjectF.Tests
             return profile.CreateSettings(3.2f, 0.12f, 3f);
         }
 
-        static ConnectorData CreateHole()
+        static BobberMountData CreateHole()
         {
-            var data = new ConnectorData("구멍", 0.01f, 2f, 1200f);
+            var data = new BobberMountData("구멍", 0.01f, 2f, 1200f);
             data.WithLinePassing(Friction);
             return data;
         }
@@ -634,8 +634,8 @@ namespace ClimbGames.ProjectF.Tests
         static RigItemData CreateSwivel() => new RigItemData(RigItemKind.Swivel, "소형 도래", 0.3f, 3f, 8500f);
         static RigItemData CreateHook() => new RigItemData(RigItemKind.Hook, "바늘", 0.05f, 5f, 7850f);
 
-        // 유동 채비: (찌멈춤) + 구멍 연결구 · 찌 + 수중찌 + 도래 + 바늘
-        static RigTackle CreateSlidingRig(float stopperDistance, ConnectorData connector = null, BobberData bobber = null, float bobberDistance = 1.2f)
+        // 유동 채비: (찌멈춤) + 찌(기본은 구멍찌) + 수중찌 + 도래 + 바늘
+        static RigTackle CreateSlidingRig(float stopperDistance, BobberMountData mount = null, BobberData bobber = null, float bobberDistance = 1.2f)
         {
             var tackle = new RigTackle();
             tackle.SetRod(CreateRod());
@@ -644,9 +644,9 @@ namespace ClimbGames.ProjectF.Tests
 
             if (stopperDistance > 0f)
                 Assert.IsNotNull(tackle.Attach(CreateStopper(), stopperDistance), "찌멈춤");
-            RigAttachment hole = tackle.Attach(connector ?? CreateHole(), bobberDistance);
-            Assert.IsNotNull(hole, "구멍 연결구");
-            Assert.IsNotNull(tackle.AttachBobber(bobber ?? CreateFloat(), hole), "찌");
+            bobber ??= CreateFloat();
+            bobber.mount = mount ?? CreateHole();
+            Assert.IsNotNull(tackle.Attach(bobber, bobberDistance), "찌");
             Assert.IsNotNull(tackle.Attach(CreateUnderwaterFloat(), 1f), "수중찌");
             Assert.IsNotNull(tackle.Attach(CreateSwivel(), 0.5f), "도래");
             Assert.IsNotNull(tackle.Attach(CreateHook(), 0f), "바늘");
@@ -711,10 +711,10 @@ namespace ClimbGames.ProjectF.Tests
         [TestCase(2)]
         public void HangingRig_SettlesToSeatedLength(int kind)
         {
-            ConnectorData connector = kind == 0 ? CreateHole() : new ConnectorData("찌홀더", 0.5f, 6f, 1500f, 27f);
+            BobberMountData mount = kind == 0 ? CreateHole() : new BobberMountData("찌홀더", 0.5f, 6f, 1500f, 27f);
             if (kind == 1)
-                connector.WithSliding(Friction);
-            RigTackle tackle = CreateSlidingRig(1.6f, connector, kind == 0 ? null : CreateRingFloat());
+                mount.WithSliding(Friction);
+            RigTackle tackle = CreateSlidingRig(1.6f, mount, kind == 0 ? null : CreateRingFloat());
             Build(tackle, 2f);
             RigSimulation simulation = tackle.Simulation;
             RigAttachment bobber = tackle.Find(RigItemKind.Bobber);
@@ -744,7 +744,7 @@ namespace ClimbGames.ProjectF.Tests
         [Test]
         public void HalfSliding_StickFloat_StopsAtStopper()
         {
-            var holder = new ConnectorData("찌홀더", 0.5f, 6f, 1500f, 27f);
+            var holder = new BobberMountData("찌홀더", 0.5f, 6f, 1500f, 27f);
             holder.WithSliding(Friction);
             RigTackle tackle = CreateSlidingRig(1.6f, holder, CreateRingFloat());
             Build(tackle, 5f);
@@ -779,10 +779,10 @@ namespace ClimbGames.ProjectF.Tests
                 for (int i = 0; i < 180; i++)
                     tackle.Simulation.Step(StepTime);
                 AssertFinite(tackle.Simulation);
-                Assert.AreEqual(1.1f, tackle.GetCurrentDistance(bobber.Parent), 0.005f, $"{build}: 매듭 위에서 멈춤");
+                Assert.AreEqual(1.1f, tackle.GetCurrentDistance(bobber), 0.005f, $"{build}: 매듭 위에서 멈춤");
                 Assert.AreEqual(0.5f + RigSpan.MinLength, tackle.GetCurrentDistance(underwater), 0.005f, $"{build}: 도래 위에서 멈춤");
-                Assert.AreEqual(1.1f + bobber.Parent.Node.HoleLength, tackle.GetSeatedLength(), 0.005f, $"{build}: 앉은 길이");
-                Assert.IsNull(tackle.FindStopperAbove(bobber.Parent), "아래 매듭은 위 멈춤이 아님");
+                Assert.AreEqual(1.1f + bobber.Node.HoleLength, tackle.GetSeatedLength(), 0.005f, $"{build}: 앉은 길이");
+                Assert.IsNull(tackle.FindStopperAbove(bobber), "아래 매듭은 위 멈춤이 아님");
                 Assert.AreEqual(knot, tackle.FindStopperAbove(underwater), "수중찌에는 위 멈춤");
                 tackle.SyncSliding();
             }
@@ -794,7 +794,7 @@ namespace ClimbGames.ProjectF.Tests
         {
             RigTackle tackle = CreateSlidingRig(2.5f, null, null, 2.8f);
             RigAttachment knot = tackle.Find(RigItemKind.Stopper);
-            RigAttachment bobber = tackle.Find(RigItemKind.Bobber).Parent;
+            RigAttachment bobber = tackle.Find(RigItemKind.Bobber);
             RigAttachment underwater = tackle.Find(RigItemKind.UnderwaterFloat);
             RigAttachment swivel = tackle.Find(RigItemKind.Swivel);
             Build(tackle, 3.2f, float.NaN, -10f);      // 공중에 매달림: 수면이 0 이면 1m 로 모을 때 찌가 물에 떠 매듭까지 내려오지 않음
@@ -840,7 +840,7 @@ namespace ClimbGames.ProjectF.Tests
         {
             RigTackle tackle = CreateSlidingRig(2.5f, null, null, 2.8f);
             RigAttachment low = tackle.Attach(CreateStopper(), 2f);
-            RigAttachment bobber = tackle.Find(RigItemKind.Bobber).Parent;
+            RigAttachment bobber = tackle.Find(RigItemKind.Bobber);
             Build(tackle, 3.2f);
             RunTackle(tackle, 1f);
             for (int i = 0; i < 2; i++)
@@ -862,7 +862,7 @@ namespace ClimbGames.ProjectF.Tests
             RigTackle tackle = CreateSlidingRig(3f, null, null, 2.6f);
             RigAttachment upper = tackle.Find(RigItemKind.Stopper);
             RigAttachment low = tackle.Attach(CreateStopper(), 2f);
-            RigAttachment bobber = tackle.Find(RigItemKind.Bobber).Parent;
+            RigAttachment bobber = tackle.Find(RigItemKind.Bobber);
             Build(tackle, 3.2f, float.NaN, -10f);
             RunTackle(tackle, 1f);
             tackle.SetGather(1f);
@@ -890,8 +890,10 @@ namespace ClimbGames.ProjectF.Tests
             tackle.SetLine(new LineData { name = "나일론 4kg", material = FishingLineMaterial.Mono, breakKg = 4f, stretchPercent = 25f, diameterMm = 0.28f });
             tackle.SetReel(new ReelData());
             RigAttachment knot = tackle.Attach(CreateStopper(), 1.5f);
-            RigAttachment hole = tackle.Attach(CreateHole(), 2.6f);
-            Assert.IsNotNull(tackle.AttachBobber(CreateFloat(), hole), "찌");
+            BobberData data = CreateFloat();
+            data.mount = CreateHole();
+            RigAttachment bobber = tackle.Attach(data, 2.6f);
+            Assert.IsNotNull(bobber, "찌");
             RigAttachment swivel = tackle.Attach(CreateSwivel(), 2f);
             Assert.IsNotNull(tackle.Attach(CreateHook(), 0f), "바늘");
             Build(tackle, 3.2f, float.NaN, -10f);
@@ -907,7 +909,7 @@ namespace ClimbGames.ProjectF.Tests
                 AssertFinite(tackle.Simulation);
                 Assert.AreEqual(1.5f * ratio, tackle.GetCurrentDistance(knot), 0.001f, "매듭");
                 Assert.AreEqual(2f * ratio, tackle.GetCurrentDistance(swivel), 0.001f, "도래");
-                Assert.IsNull(tackle.FindStopperAbove(hole), "찌의 멈춤이 아님");
+                Assert.IsNull(tackle.FindStopperAbove(bobber), "찌의 멈춤이 아님");
             }
         }
 
@@ -916,7 +918,7 @@ namespace ClimbGames.ProjectF.Tests
         public void Spread_RestoresKnotAndFloat()
         {
             RigTackle tackle = CreateSlidingRig(2.5f, null, null, 2.8f);
-            RigAttachment bobber = tackle.Find(RigItemKind.Bobber).Parent;
+            RigAttachment bobber = tackle.Find(RigItemKind.Bobber);
             Build(tackle, 3.2f);
             RunTackle(tackle, 1f);
             tackle.SetGather(1.5f);

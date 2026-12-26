@@ -323,7 +323,7 @@ namespace ClimbGames.ProjectF
             TackleRigView view = bench.View;
             if (bench.IsSimulating)
             {
-                // 로드 쪽부터. 연결구는 찌와 한 짝이라 뺌
+                // 로드 쪽부터
                 var pieces = bench.Setup.GetPieces();
                 for (int i = pieces.Count - 1; i >= 0; i--)
                 {

@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace ClimbGames.ProjectF
 {
-    // 장비 모델 위에서 물리 모양(막대)을 정함: 찌 모델처럼 경첩 몸체로 푸는 장비에 붙임 (FishingBobber 와 같은 오브젝트)
+    // 장비 모델 위에서 물리 모양(막대)을 정함: 찌 모델처럼 경첩 몸체로 푸는 장비에 붙임 (FishingBobber 아래의 Body)
     // - 모양은 꼬리 점 + 축(꼬리 → 머리) 위 거리로 저장함: 길이(꼬리 ~ 머리), 몸통 아래 · 위, 무게중심. 지름도 같은 모델 로컬 단위
     //   축 위 거리라서 점이 축 밖으로 나가지 않음. 미터로 바꿀 때 모델 크기(축 방향 · 수직 방향 배율)를 반영함
     // - 찌 컴포넌트(FishingBobber)가 채비에 달릴 때 GetShape 로 읽어 자기 값의 기하 · 무게중심을 덮음. 플레이 중 고치면 다시 읽음 (질량 · 부력은 데이터 그대로)
@@ -15,7 +15,7 @@ namespace ClimbGames.ProjectF
         public const float MaxDiameter = 0.2f;      // 지름 상한 (m), 장비 데이터 경로와 같음
         private const int GizmoSegments = 16;
 
-        [Tooltip("모델 로컬에서 꼬리 끝 (연결구에 붙는 점)")]
+        [Tooltip("모델 로컬에서 꼬리 끝 (찌고무 · 찌홀더에 붙는 점, 구멍찌는 아래 구멍)")]
         [SerializeField] private Vector3 tail = Vector3.zero;
         [Tooltip("모델 로컬에서 꼬리 → 머리 방향")]
         [SerializeField] private Vector3 axis = Vector3.up;
@@ -88,7 +88,8 @@ namespace ClimbGames.ProjectF
             centerOfMass = float.IsFinite(centerOfMass) ? Mathf.Clamp(centerOfMass, 0f, length) : 0f;
             diameter = float.IsFinite(diameter) ? Mathf.Max(0f, diameter) : 0f;
 
-            if (Application.isPlaying && TryGetComponent(out FishingBobber bobber) && bobber.IsAttached)
+            FishingBobber bobber = Application.isPlaying ? GetComponentInParent<FishingBobber>(true) : null;
+            if (bobber != null && bobber.IsAttached)
                 bobber.ReadModelShape();
         }
 

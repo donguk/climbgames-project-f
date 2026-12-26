@@ -30,22 +30,21 @@ classDiagram
         Line · Leader · Reel : 장비 데이터
         Simulation
         SetRod() SetLine() SetReel()
-        Build() Attach() AttachBobber() Detach()
+        Build() Attach() Detach()
         SetData() SetDistance() Slide()
         FindStopperAbove() SyncSliding()
         SetLoad() ClearLoad()
     }
     class RigAttachment {
         Kind · Distance
-        Node · HingedBody
+        Node · HingedBody : 찌는 둘 다 가짐
         Mark : 찌멈춤의 줄 표시
-        Parent · Child : 매달린 관계 (찌 ↔ 연결구)
         IsSliding · IsMark
     }
     class RigGearData {
         <<abstract>>
         RodData · ReelData · LineData
-        RigItemData · ConnectorData · BobberData
+        RigItemData · BobberData (BobberMountData)
     }
     class RigSimulation {
         Nodes : List~RigNode~
@@ -85,7 +84,7 @@ classDiagram
         GroundFriction · SurfaceDamping
     }
     class RigHingedBody {
-        Node : 연결구 노드
+        Node : 연결구 노드 (찌의 줄에 다는 부분)
         Mass · CenterOfMass · BendStiffness
         Shape : RigShape (Stick)
         Material : RigMaterial
@@ -229,7 +228,8 @@ classDiagram
     }
     class FishingLineItem {
         <<줄에 다는 장비>>
-        FishingItem · FishingConnector · FishingBobber · FishingStopper
+        FishingItem · FishingStopper
+        FishingBobber (Inline · Snap · Tube)
         Attachment : RigAttachment
         Distance
     }
@@ -299,12 +299,12 @@ classDiagram
 - 연결 방향
   - **코어 → Unity 참조는 없다.** Unity 쪽 값은 `FishingRig` 이 코어에 넣고(로드 자세, 릴 명령, 환경), 결과는 `RigSnapshot` 과 `FishingRig` 의 프로퍼티로 꺼낸다.
   - **화면 → 물리 참조도 없다.** `RigNodeView` · `FishingLineView`(`FishingLine`) · `FishingRodBender.FollowTip` 은 `FishingRig` 이 넘긴 보간 위치만 받는다. 예외는 로드 자세다. 물리가 `FishingRodBender.GetRodPose` 로 로드 뼈 위치를 읽는다.
-  - **화면 줄 끝은 장비 고리다.** `FishingRig` 이 장비 모델을 놓은 뒤 `RigNodeView.UpperTie` · `LowerTie`(도래 · 수중찌 위 · 아래 고리)와 구멍찌 위 구멍 `FishingBobber.LineHole` 의 위치를 구간 끝으로 원줄 · 목줄(`FishingLine`, `FishingLineView` 상속)의 `Apply` 에 넘기고, 고리가 둘인 장비의 노드를 `Build` 에 넘겨 그 자리에서 화면 줄을 가닥으로 나눈다. 화면끼리의 참조이고 물리는 모른다.
+  - **화면 줄 끝은 장비 고리다.** `FishingRig` 이 장비 모델을 놓은 뒤 `RigNodeView.UpperTie` · `LowerTie`(도래 · 수중찌 위 · 아래 고리)와 구멍찌 위 구멍 `FishingInlineBobber.LineHole` 의 위치를 구간 끝으로 원줄 · 목줄(`FishingLine`, `FishingLineView` 상속)의 `Apply` 에 넘기고, 고리가 둘인 장비의 노드를 `Build` 에 넘겨 그 자리에서 화면 줄을 가닥으로 나눈다. 화면끼리의 참조이고 물리는 모른다.
 - `FishingRig` 은 `FishingRig.cs`(만들기 · 스텝 · 보간 · 화면 배포), `FishingRig.Equipment.cs`(장비 달기 · 떼기, 인스펙터 수정 반영), `FishingRig.Handling.cs`(손으로 잡기, 장비 위치, 던지기, 착수 사건, 물고기 붙이기)로 나뉜 한 클래스다.
 - **장비의 주인은 `RigTackle` 하나다.** 줄에 다는 장비 컴포넌트(`FishingLineItem`)는 자기가 달린 상태(`RigAttachment`)만 알고, `FishingRig` 은 둘을 짝짓는다.
 - `FishingReel` 은 최대 드랙 · 최대 감기 속도 값만 가진다. 지금 드랙의 주인은 `PlayerModel` 노브이고, 실제 줄 풀림은 `ReelModel` 이 한다. 릴 모델은 `LateUpdate` 에서 같은 채비에 달린 로드의 `FishingRod.ReelSeat` 위치 · 회전으로 옮긴다(부모를 바꾸지 않아 로드 · 릴 어느 쪽이 먼저 없어져도 모델이 같이 사라지지 않음, 로드가 없으면 숨김).
-- 찌홀더(`FishingConnector`)는 관이 줄을 따라가고 다리는 찌 쪽으로 돌고 스냅(`snap`)은 물리 찌 축과 나란히 놓인다. 찌는 매달린 연결구를 기억해(`FishingRig.Attach` 가 넘김) 그 스냅 끝(`FloatEye`)에 놓인다. 연결구를 먼저 단 순서라 찌보다 먼저 놓인다. 고무 막대찌의 휘는 튜브는 `FishingBobber.Follow` 가 `BobberTail` 에 줄 방향과 찌 축을 넘겨 그린다. 둘 다 화면만이고 물리는 모른다.
-- 찌는 노드가 아니다. 연결구 노드에 경첩으로 붙은 `RigHingedBody` 이고, `FishingBobber.Follow` 가 연결구 위치 + 몸체 축으로 그린다. 구멍찌는 줄이 몸통을 지나는 연결구(구멍(파이프), `ConnectorData.IsLinePassing`)에 달린다. 위 구간의 아래 끝이 노드 대신 찌의 위 구멍(`RigNode.UpperLinePoint`)이라, 줄이 찌를 직접 당겨 세운다(`RigHingedSolver` 가 위 구멍 값을 정하고 `SpanSolver` 가 씀).
+- 찌 프리팹은 줄에 다는 부분(`Mount`: 찌고무 · 찌홀더)과 찌 몸체(`Body`)를 함께 가진다. 공통 부분은 `FishingBobber`(abstract)이고, 줄에 다는 방식마다 상속한 컴포넌트가 자기 링크를 가지고 둘을 놓는다: `FishingInlineBobber`(줄이 몸통을 지남, `Mount` 없음), `FishingSnapBobber`(스냅에 검), `FishingTubeBobber`(고무관에 꽂음). 찌홀더는 관이 줄을 따라가고 다리는 찌 쪽으로 돌고 스냅(`snap`)은 물리 찌 축과 나란히 놓이고, 몸체는 그 끝(`joint`)에 놓인다. 고무 막대찌의 휘는 튜브는 `FishingTubeBobber.Follow` 가 `BobberTail` 에 줄 방향과 찌 축을 넘겨 그린다. 둘 다 화면만이고 물리는 모른다.
+- 찌는 노드가 아니다. 연결구 노드에 경첩으로 붙은 `RigHingedBody` 이고, 찌 컴포넌트의 `Follow` 가 연결구 위치 + 몸체 축으로 그린다. 구멍찌는 줄이 몸통을 지난다(`BobberMountData.IsLinePassing`). 위 구간의 아래 끝이 노드 대신 찌의 위 구멍(`RigNode.UpperLinePoint`)이라, 줄이 찌를 직접 당겨 세운다(`RigHingedSolver` 가 위 구멍 값을 정하고 `SpanSolver` 가 씀).
 - 찌멈춤(`FishingStopper`)도 노드가 아니다. 코어의 줄 표시 `RigLineMark` 이고, `FishingRig.ApplyStoppers` 가 줄을 그린 뒤 그 거리의 자리를 그린 줄에서 찾아 놓는다(풀린 줄보다 멀면 숨김).
 - 찌 모양은 찌 모델에 붙은 `RigModelShape` 가 정한다(편집은 `Scripts/Editor/RigModelShapeEditor`: 슬라이더 · 씬 핸들 · 모델에 맞추기). 찌를 달 때 `FishingBobber` 가 모델 값을 미터로 읽어 장비 데이터의 길이 · 몸통 · 지름 · 무게중심을 덮는다(질량 · 부력은 데이터). 화면도 같은 꼬리 · 축으로 모델을 놓는다. 값이 범위 밖이면(`IsValid` 거짓) 물리만 장비 데이터 모양을 쓴다. 물리 코어는 이 컴포넌트를 모르고 `RigShape` 값만 받는다.
 
@@ -465,7 +465,7 @@ flowchart TD
 | 화면 노드 · 줄 점 위치 | `FishingRig.Interpolate` (두 스냅샷 보간 + 팁 · 손 · 그립 이동 보정) | `RigNodeView`, `FishingLine`(`FishingLineView`), `FishingRodBender.FollowTip`, `HookedFish` (`EndPosition`) | LateUpdate |
 | 구간 장력 (평균 · 최대) | `RigSimulation.Step` | `RigSnapshot.TensionPeaks` → `FightingState` (팁 쪽, `LineTensionModel.Tick`), `FishingRig.EndTension` → `HookedFish.LineTension` | FixedUpdate (지난 스텝) |
 | 구간 줄 길이 | `ReelModel` (감기 · 풀기), `FishingRig.Handling` (대기 · 회수 길이 맞춤, 장비 미끄러짐) | 스냅샷 → 화면 줄, `FishingRig.LineLength` → `PlayerModel.SetLineLength` (FSM) | FixedUpdate · LateUpdate |
-| 찌 축 (`RigHingedBody`) | `RigHingedSolver` (예측 · 이음 · 머리 접촉) | 스냅샷 `HingedDirections` → 보간 → `FishingBobber.Follow` | LateUpdate |
+| 찌 축 (`RigHingedBody`) | `RigHingedSolver` (예측 · 이음 · 머리 접촉) | 스냅샷 `HingedDirections` → 보간 → 찌 컴포넌트의 `Follow` | LateUpdate |
 | `GroundSupport` · `IsHeadOnGround` · `IsHeadHeld` | `RigHingedSolver` | `FishingRig.OnDrawGizmos` (머리 구 기즈모: 닿음 · 붙잡힘)만 | 에디터 기즈모 |
 | `InvalidCount` | `RigSimulation.Step` (노드 위치 · 경첩 몸체 위치 · 축이 망가져 되돌린 횟수) | 테스트, `RigTestDriver` | 테스트 |
 | 로드 자세 (그립 · 축 · 앵커) | `FishingRodBender.GetRodPose` (로드 뼈) | `FishingRig.RecordPose` (LateUpdate 기록) → `GetStepPose` (FixedUpdate 추정) → `RodModel.SetPose` | LateUpdate 기록, FixedUpdate 사용 |
@@ -497,10 +497,10 @@ sequenceDiagram
     A->>R: 이벤트 구독 (EquipmentChanged · RigLanded · RigGrounded · RigLifted)
     opt 처음 한 번
         A->>E: AttachAll(rig, gear, setup, 손)
-        loop 장비마다 (로드 · 줄 · 릴 · 목줄 · 줄 위 장비 · 찌)
+        loop 장비마다 (로드 · 줄 · 릴 · 목줄 · 줄에 다는 장비)
             E->>E: 프리팹 생성, 스펙 데이터로 채움
             E->>R: Attach
-            R->>T: SetRod · SetLine · SetReel · Attach · AttachBobber
+            R->>T: SetRod · SetLine · SetReel · Attach
             R-->>A: EquipmentChanged → 드랙 노브 범위
         end
     end

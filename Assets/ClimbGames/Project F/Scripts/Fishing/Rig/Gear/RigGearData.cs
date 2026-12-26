@@ -26,7 +26,6 @@ namespace ClimbGames.ProjectF
         Sinker,
         Swivel,
         Bobber,
-        Connector,  // 찌 연결구: 찌가 매달림
         Stopper,    // 찌멈춤 (면사매듭 + 반달구슬): 노드가 아니라 줄 위 표시 (RigLineMark)
         UnderwaterFloat,    // 수중찌: 줄이 지나 미끄러지는 가라앉는 찌 (반유동 · 전유동)
     }
@@ -41,8 +40,8 @@ namespace ClimbGames.ProjectF
 
         public string name;
 
-        // 값이 같은 새 데이터 (필드는 모두 값이거나 문자열이라 얕은 복사로 충분)
-        public RigGearData Clone()
+        // 값이 같은 새 데이터 (필드는 값이거나 문자열이라 얕은 복사로 충분. 데이터를 안에 가진 BobberData 는 그것도 복사)
+        public virtual RigGearData Clone()
         {
             return (RigGearData)MemberwiseClone();
         }
@@ -125,7 +124,7 @@ namespace ClimbGames.ProjectF
         };
     }
 
-    // 줄에 묶는 장비: 봉돌 · 도래 · 바늘 (연결구는 ConnectorData)
+    // 줄에 묶는 장비: 봉돌 · 도래 · 바늘 (찌의 줄에 다는 부분은 BobberMountData)
     // 저항은 지름으로 구한 구 기준으로 계산 (배율 1)
     [Serializable]
     public class RigItemData : RigGearData
@@ -137,7 +136,7 @@ namespace ClimbGames.ProjectF
         [Range(0f, 100f)] public float diameterMm;
         [Tooltip("재질 밀도 (kg/m³): 납 11340, 황동 8500, 강철 7850, 고무 1200")]
         [Range(1f, 30000f)] public float density = 11340f;
-        [Tooltip("줄이 이 장비의 구멍을 지나 미끄러짐 (구멍찌 연결 · 수중찌 · 유동 봉돌). 거리는 처음 놓는 자리일 뿐, 그 뒤 자리는 장력 · 마찰 · 찌멈춤이 정함")]
+        [Tooltip("줄이 이 장비의 구멍을 지나 미끄러짐 (구멍찌 · 찌홀더 · 수중찌 · 유동 봉돌). 거리는 처음 놓는 자리일 뿐, 그 뒤 자리는 장력 · 마찰 · 찌멈춤이 정함")]
         public bool isSliding;
         [Tooltip("줄과 구멍의 마찰 계수: 나일론 ↔ 플라스틱 약 0.2 (꺾인 줄에서만 버팀: 센 쪽 ≤ e^(μθ) × 약한 쪽)")]
         [Range(0f, 2f)] public float slideFriction = 0.2f;
@@ -182,52 +181,55 @@ namespace ClimbGames.ProjectF
         }
     }
 
-    // 찌 연결구에서 줄이 지나는 곳
-    public enum ConnectorLinePath
+    // 찌에서 줄이 지나는 곳
+    public enum BobberLinePath
     {
         Tail,           // 꼬리 한 점: 찌고무 · 고리 (줄이 찌 몸통에 닿지 않음)
-        ThroughBody,    // 몸통 통과: 위 구멍(머리)으로 들어와 아래 구멍(꼬리)으로 나감 (구멍찌). 미끄러지는 연결구에서만
+        ThroughBody,    // 몸통 통과: 위 구멍(머리)으로 들어와 아래 구멍(꼬리)으로 나감 (구멍찌). 줄을 타고 미끄러지는 찌에서만
     }
 
-    // 찌 연결구: 줄 위에 달려 찌를 매다는 부품 (찌고무, 찌홀더, 구멍찌의 구멍). 연결부가 휘는 정도는 찌가 가짐 (BobberData)
+    // 찌에서 줄에 직접 달리는 부분 (찌고무, 찌홀더, 구멍찌의 구멍). 찌(BobberData)가 하나씩 가지고, 줄 위 노드의 값이 됨
     [Serializable]
-    public class ConnectorData : RigItemData
+    public class BobberMountData : RigItemData
     {
-        [Tooltip("줄에서 찌 고리까지 거리 (mm): 찌홀더의 다리 + 스냅. 찌를 바로 무는 찌고무는 0. 물리는 이만큼 찌 막대가 아래로 더 긴 것으로 봄")]
+        [Tooltip("줄에서 찌 고리까지 거리 (mm): 찌홀더의 다리 + 스냅, 찌고무의 가운데 → 위 끝. 구멍찌는 0. 물리는 이만큼 찌 막대가 아래로 더 긴 것으로 봄")]
         [Range(0f, 200f)] public float linkLengthMm;
 
-        [Tooltip("줄이 지나는 곳: 꼬리 한 점(찌고무 · 고리), 몸통 통과(구멍찌, 미끄러지는 연결구에서만). 미끄러짐(isSliding)과 따로 정함")]
-        public ConnectorLinePath linePath = ConnectorLinePath.Tail;
+        [Tooltip("줄이 지나는 곳: 꼬리 한 점(찌고무 · 고리), 몸통 통과(구멍찌, 미끄러질 때만). 미끄러짐(isSliding)과 따로 정함")]
+        public BobberLinePath linePath = BobberLinePath.Tail;
 
-        // 줄이 찌 몸통을 지남 (미끄러지지 않는 연결구는 꼬리 한 점으로 봄)
-        public bool IsLinePassing => isSliding && linePath == ConnectorLinePath.ThroughBody;
+        // 줄이 찌 몸통을 지남 (미끄러지지 않으면 꼬리 한 점으로 봄)
+        public bool IsLinePassing => isSliding && linePath == BobberLinePath.ThroughBody;
         // 줄에서 찌 고리까지 거리 (m). 줄이 몸통을 지나는 찌는 중간 부품이 없음
         public float LinkLength => IsLinePassing ? 0f : MathUtility.ClampFinite(linkLengthMm, 0f, 200f, 0f) * 0.001f;
 
-        public ConnectorData()
+        public BobberMountData()
             : this("찌고무", 0.1f, 2f, 1200f)
         {
         }
 
-        public ConnectorData(string name, float massG, float diameterMm, float density, float linkLengthMm = 0f)
-            : base(RigItemKind.Connector, name, massG, diameterMm, density)
+        public BobberMountData(string name, float massG, float diameterMm, float density, float linkLengthMm = 0f)
+            : base(RigItemKind.Bobber, name, massG, diameterMm, density)
         {
             this.linkLengthMm = linkLengthMm;
         }
 
         // 줄이 찌 몸통을 지나 미끄러지게 함 (구멍찌, 마찰 계수 friction)
-        public ConnectorData WithLinePassing(float friction)
+        public BobberMountData WithLinePassing(float friction)
         {
             WithSliding(friction);
-            linePath = ConnectorLinePath.ThroughBody;
+            linePath = BobberLinePath.ThroughBody;
             return this;
         }
     }
 
-    // 찌: 줄에 묶지 않고 연결구에 꼬리로 매달리는 막대. 다 잠기면 질량 + 부력만큼의 물을 밀어냄
+    // 찌: 줄에 다는 부분(mount)에 꼬리로 매달리는 막대. 다 잠기면 질량 + 부력만큼의 물을 밀어냄
     [Serializable]
     public class BobberData : RigGearData
     {
+        [Tooltip("줄에 직접 달리는 부분: 찌고무, 찌홀더, 구멍찌의 구멍")]
+        public BobberMountData mount = new BobberMountData();
+
         [Tooltip("질량 (g)")]
         [Range(0.1f, 500f)] public float massG = 8f;
         [Tooltip("부력 (g): 찌가 띄울 수 있는 채비 무게")]
@@ -262,6 +264,13 @@ namespace ClimbGames.ProjectF
         public float BendDamping => MathUtility.ClampFinite(bendDamping, 0f, 1000f, 1f) * 0.001f;
         public RigMaterial Material => new RigMaterial(GroundFriction, MathUtility.ClampFinite(surfaceDamping, 0f, 100f, 0f) * Mass);
         public RigShape Shape => GetShape(0f);
+
+        public override RigGearData Clone()
+        {
+            var clone = (BobberData)base.Clone();
+            clone.mount = (BobberMountData)mount?.Clone();
+            return clone;
+        }
 
         float Length => MathUtility.ClampFinite(lengthMm, 1f, 1000f, 238f) * 0.001f;
 

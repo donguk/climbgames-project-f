@@ -1,37 +1,5 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &1485561715035606203
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 4045551071051089708}
-  m_Layer: 8
-  m_Name: Root
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &4045551071051089708
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1485561715035606203}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 1821583151976684455}
-  m_Father: {fileID: 5645169267260858983}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &3025331631454393705
 GameObject:
   m_ObjectHideFlags: 0
@@ -41,10 +9,9 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 5645169267260858983}
-  - component: {fileID: 853812832242916153}
   - component: {fileID: 2353865896827844277}
   m_Layer: 8
-  m_Name: FishingBobber
+  m_Name: FishingInlineBobber
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -63,28 +30,9 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 4045551071051089708}
+  - {fileID: 6985028785205696818}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &853812832242916153
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3025331631454393705}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ef18c7166f1070041a8e1f94511633d7, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.RigModelShape
-  tail: {x: 0, y: 0, z: 0}
-  axis: {x: 0, y: 1, z: 0}
-  length: 0.04
-  bodyStart: 0
-  bodyEnd: 0.04
-  centerOfMass: 0.012
-  diameter: 0.03
 --- !u!114 &2353865896827844277
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -94,14 +42,24 @@ MonoBehaviour:
   m_GameObject: {fileID: 3025331631454393705}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cb595c993f7dc0d4ea9da031aaa3ccb8, type: 3}
+  m_Script: {fileID: 11500000, guid: 87a27c464b140ea4db18be0fe79447f5, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.FishingBobber
+  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.FishingInlineBobber
   upperTie: {fileID: 0}
   lowerTie: {fileID: 0}
   distance: 0
   data:
-    name: "\uBD80\uB825 12g \uCC0C"
+    name: "\uC54C\uCC0C"
+    mount:
+      name: "\uAD6C\uBA4D(\uD30C\uC774\uD504)"
+      kind: 3
+      massG: 0.01
+      diameterMm: 1
+      density: 1200
+      isSliding: 1
+      slideFriction: 0.2
+      linkLengthMm: 0
+      linePath: 1
     massG: 8
     buoyancyG: 12
     surfaceDamping: 0
@@ -113,14 +71,65 @@ MonoBehaviour:
     diameterMm: 38
     centerOfMassMm: 145
   lineHole: {fileID: 8322767061384091940}
-  bendTail: {fileID: 0}
+--- !u!1 &4002743940766356032
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6985028785205696818}
+  - component: {fileID: 6024932852450574179}
+  m_Layer: 8
+  m_Name: Body
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6985028785205696818
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4002743940766356032}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1821583151976684455}
+  m_Father: {fileID: 5645169267260858983}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &6024932852450574179
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4002743940766356032}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ef18c7166f1070041a8e1f94511633d7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.RigModelShape
+  tail: {x: 0, y: -0.02, z: 0}
+  axis: {x: 0, y: 1, z: 0}
+  length: 0.04
+  bodyStart: 0
+  bodyEnd: 0.04
+  centerOfMass: 0.012
+  diameter: 0.03
 --- !u!1001 &2219475566633253964
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 4045551071051089708}
+    m_TransformParent: {fileID: 6985028785205696818}
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: e989702a36e71dd458263d3a26ca1a8f, type: 3}
       propertyPath: m_LocalPosition.x
@@ -128,7 +137,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: e989702a36e71dd458263d3a26ca1a8f, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0
+      value: -0.02
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: e989702a36e71dd458263d3a26ca1a8f, type: 3}
       propertyPath: m_LocalPosition.z
@@ -162,9 +171,21 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -259972160606440404, guid: e989702a36e71dd458263d3a26ca1a8f, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: e989702a36e71dd458263d3a26ca1a8f, type: 3}
       propertyPath: m_Name
       value: Bobber_Egg_Model
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: e989702a36e71dd458263d3a26ca1a8f, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 5877004229834624529, guid: e989702a36e71dd458263d3a26ca1a8f, type: 3}
+      propertyPath: m_Layer
+      value: 8
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

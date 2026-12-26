@@ -53,8 +53,7 @@ namespace ClimbGames.ProjectF.Tests
         // 도래 + 목줄 채비 장비를 닮
         static void AttachLeaderRig(RigTackle tackle)
         {
-            RigAttachment connector = tackle.Attach(new ConnectorData(), 1.5f);
-            Assert.IsNotNull(tackle.AttachBobber(new BobberData(), connector), "찌");
+            Assert.IsNotNull(tackle.Attach(new BobberData(), 1.5f), "찌");
             Assert.IsNotNull(tackle.Attach(CreateSinker(), 0.6f), "봉돌");
             Assert.IsNotNull(tackle.Attach(CreateSwivel(), 0.5f), "도래");
             Assert.IsNotNull(tackle.Attach(CreateHook(), 0f), "바늘");
@@ -131,10 +130,10 @@ namespace ClimbGames.ProjectF.Tests
             check(CreateSinker(), 0.00200000009f, 0.00695781223f, 1.76366854E-07f);
             check(CreateSwivel(), 0.000300000014f, 0.00300000003f, 3.52941179E-08f);
             check(CreateHook(), 5.00000024E-05f, 0.00500000035f, 6.36942721E-09f);
-            check(new ConnectorData(), 0.000100000005f, 0.00200000009f, 8.33333402E-08f);
-            check(new ConnectorData("스냅 도래", 0.15f, 3f, 7850f), 0.000150000007f, 0.00300000003f, 1.91082812E-08f);
+            check(new BobberMountData(), 0.000100000005f, 0.00200000009f, 8.33333402E-08f);
+            check(new BobberMountData("스냅 도래", 0.15f, 3f, 7850f), 0.000150000007f, 0.00300000003f, 1.91082812E-08f);
 
-            Assert.AreEqual(0f, new ConnectorData().LinkLength, "찌고무는 찌를 바로 묾");
+            Assert.AreEqual(0f, new BobberMountData().LinkLength, "기본은 찌를 바로 묾");
 
             var bobber = new BobberData();
             AssertValue(0.000200000009f, bobber.BendStiffness, "굽힘 강성");
@@ -208,9 +207,7 @@ namespace ClimbGames.ProjectF.Tests
             Run(oneByOne, 1f);
             oneByOne.Attach(CreateSinker(), 0.6f);
             Run(oneByOne, 1f);
-            RigAttachment connector = oneByOne.Attach(new ConnectorData(), 1.5f);
-            Run(oneByOne, 1f);
-            oneByOne.AttachBobber(new BobberData(), connector);
+            oneByOne.Attach(new BobberData(), 1.5f);
             Run(oneByOne, 1f);
             oneByOne.Attach(CreateSwivel(), 0.5f);
             oneByOne.SetLeader(CreateLeader());
@@ -262,9 +259,8 @@ namespace ClimbGames.ProjectF.Tests
                 RigAttachment sinker = tackle.Attach(CreateSinker(), 0.3f + round * 0.05f);
                 Run(tackle, 0.1f);
                 RigAttachment second = tackle.Attach(CreateSinker(), 0.3f + round * 0.05f);
-                RigAttachment connector = tackle.Attach(new ConnectorData(), 1.5f);
-                RigAttachment bobber = tackle.AttachBobber(new BobberData(), connector);
-                Assert.IsTrue(hook != null && sinker != null && second != null && connector != null && bobber != null, $"{round} 번째 달기");
+                RigAttachment bobber = tackle.Attach(new BobberData(), 1.5f);
+                Assert.IsTrue(hook != null && sinker != null && second != null && bobber != null, $"{round} 번째 달기");
                 for (int i = 0; i < 25; i++)
                 {
                     Run(tackle, StepTime);
@@ -274,8 +270,8 @@ namespace ClimbGames.ProjectF.Tests
 
                 Assert.IsTrue(tackle.Detach(sinker));
                 Run(tackle, 0.1f);
-                Assert.IsTrue(tackle.Detach(connector));
-                Assert.IsFalse(bobber.IsAttached, "연결구를 떼면 찌도 떨어짐");
+                Assert.IsTrue(tackle.Detach(bobber));
+                Assert.AreEqual(0, tackle.Simulation.HingedBodies.Count, "찌를 떼면 몸체도 없어짐");
                 Assert.IsTrue(tackle.Detach(hook));
                 Run(tackle, 0.1f);
                 Assert.IsTrue(tackle.Detach(second));
@@ -325,23 +321,28 @@ namespace ClimbGames.ProjectF.Tests
         }
 
         [Test]
-        public void Bobber_NeedsConnectorAndDetachesAlone()
+        public void Bobber_AttachesNodeAndBodyTogether()
         {
             RigTackle tackle = CreateBare();
             Build(tackle);
             tackle.Attach(CreateHook(), 0f);
-            RigAttachment sinker = tackle.Attach(CreateSinker(), 0.3f);
-            Assert.IsNull(tackle.AttachBobber(new BobberData(), sinker), "봉돌에는 매달 수 없음");
+            var data = new BobberData();
+            Assert.IsNull(tackle.Attach(data.mount, 1.5f), "줄에 다는 부분만은 달 수 없음");
+            Assert.IsNull(tackle.Attach(new BobberData { mount = null }, 1.5f), "줄에 다는 부분이 없는 찌");
+            Assert.AreEqual(2, tackle.Simulation.Nodes.Count);
 
-            RigAttachment connector = tackle.Attach(new ConnectorData(), 1.5f);
-            RigAttachment bobber = tackle.AttachBobber(new BobberData(), connector);
+            RigAttachment bobber = tackle.Attach(data, 1.5f);
             Assert.IsNotNull(bobber);
-            Assert.IsNull(tackle.AttachBobber(new BobberData(), connector), "연결구 하나에 찌 하나");
-            Assert.AreSame(bobber.HingedBody, tackle.Simulation.GetHingedBody(connector.Node));
+            Assert.AreEqual(3, tackle.Simulation.Nodes.Count);
+            Assert.AreSame(bobber.HingedBody, tackle.Simulation.GetHingedBody(bobber.Node));
+            Assert.AreEqual(data.mount.Mass, bobber.Node.Mass, 1e-9f, "노드는 줄에 다는 부분의 질량");
+            data.mount.linkLengthMm = 50f;
+            Assert.AreEqual(0f, bobber.LinkLength, "값을 복사해서 가짐");
             Run(tackle, 1f);
 
             Assert.IsTrue(tackle.Detach(bobber));
-            Assert.IsTrue(connector.IsAttached, "연결구는 남음");
+            Assert.IsNull(bobber.HingedBody);
+            Assert.AreEqual(2, tackle.Simulation.Nodes.Count);
             Assert.AreEqual(0, tackle.Simulation.HingedBodies.Count);
             Assert.IsFalse(tackle.Detach(bobber), "이미 뗀 장비");
             Run(tackle, 1f);
@@ -402,7 +403,7 @@ namespace ClimbGames.ProjectF.Tests
 
             RigAttachment bobber = tackle.Find(RigItemKind.Bobber);
             RigAttachment sinker = tackle.Find(RigItemKind.Sinker);
-            Assert.IsTrue(tackle.SetDistance(bobber, 0.1f), "찌는 연결구의 거리를 바꿈");
+            Assert.IsTrue(tackle.SetDistance(bobber, 0.1f), "찌");
             Assert.AreEqual(0.6f + RigSpan.MinLength, bobber.Distance, 1e-5f, "봉돌을 넘지 않음");
             Assert.IsTrue(tackle.SetDistance(sinker, 5f));
             Assert.Less(sinker.Distance, bobber.Distance);
@@ -420,17 +421,17 @@ namespace ClimbGames.ProjectF.Tests
         {
             RigTackle tackle = CreateBare();
             tackle.Attach(CreateHook(), 0f);
-            RigAttachment connector = tackle.Attach(new ConnectorData(), farthest);
+            RigAttachment bobber = tackle.Attach(new BobberData(), farthest);
             RigAttachment sinker = tackle.Attach(CreateSinker(), 0.3f);
             RigAttachment stopper = tackle.Attach(new RigItemData { kind = RigItemKind.Stopper }, 8f);
             Assert.IsNotNull(stopper);
 
             tackle.SetGather(1f);
             float ratio = 1f / System.Math.Max(1f, farthest);
-            Assert.AreEqual(farthest * ratio, tackle.GetWantedDistance(connector), 1e-5f);
+            Assert.AreEqual(farthest * ratio, tackle.GetWantedDistance(bobber), 1e-5f);
             Assert.AreEqual(0.3f * ratio, tackle.GetWantedDistance(sinker), 1e-5f);
             tackle.SetGather(0f);
-            Assert.AreEqual(farthest, tackle.GetWantedDistance(connector), 1e-6f);
+            Assert.AreEqual(farthest, tackle.GetWantedDistance(bobber), 1e-6f);
             Assert.AreEqual(0.3f, tackle.GetWantedDistance(sinker), 1e-6f);
         }
 
@@ -441,7 +442,7 @@ namespace ClimbGames.ProjectF.Tests
             RigTackle tackle = CreateBare();
             Build(tackle, farthest + 0.25f);
             tackle.Attach(CreateHook(), 0f);
-            tackle.Attach(new ConnectorData(), farthest);
+            tackle.Attach(new RigItemData(RigItemKind.Sinker, "가벼운 봉돌", 0.1f, 2f, 1200f), farthest);
             tackle.Attach(CreateSinker(), lowest + 0.02f);
             RigAttachment swivel = tackle.Attach(CreateSwivel(), lowest);
             tackle.SetGather(1.5f);
@@ -474,8 +475,7 @@ namespace ClimbGames.ProjectF.Tests
             tackle.SetGather(1f);
             float length = simulation.TotalLength;
 
-            RigAttachment connector = tackle.Attach(new ConnectorData(), 1.5f);
-            tackle.AttachBobber(new BobberData(), connector);
+            RigAttachment bobber = tackle.Attach(new BobberData(), 1.5f);
             RigAttachment sinker = tackle.Attach(CreateSinker(), 0.3f);
             RigAttachment low = tackle.Attach(CreateSwivel(), 0.05f);
 
@@ -487,16 +487,16 @@ namespace ClimbGames.ProjectF.Tests
 
             int handIndex = IndexOf(simulation, hand);
             Assert.AreEqual(simulation.Nodes.Count - 2, handIndex, "손 아래는 바늘뿐");
-            Assert.AreEqual(1, IndexOf(simulation, connector.Node));
+            Assert.AreEqual(1, IndexOf(simulation, bobber.Node));
             Assert.AreEqual(2, IndexOf(simulation, sinker.Node));
             Assert.AreEqual(3, IndexOf(simulation, low.Node));
-            Assert.AreEqual(1f, tackle.GetCurrentDistance(connector), 0.001f, "모은 자리");
+            Assert.AreEqual(1f, tackle.GetCurrentDistance(bobber), 0.001f, "모은 자리");
             Assert.AreEqual(0.2f, tackle.GetCurrentDistance(sinker), 0.001f, "모은 자리");
             Assert.AreEqual(length, simulation.TotalLength, 0.001f, "줄 길이 합");
             AssertFinite(simulation);
 
             Assert.IsTrue(tackle.Detach(sinker));
-            Assert.IsTrue(tackle.Detach(connector));
+            Assert.IsTrue(tackle.Detach(bobber));
             Run(tackle, 1f);
             Assert.AreEqual(length, simulation.TotalLength, 0.001f, "뗀 뒤 줄 길이 합");
             AssertFinite(simulation);
@@ -540,14 +540,14 @@ namespace ClimbGames.ProjectF.Tests
             Assert.AreEqual(RigTackle.BareEndMass, tackle.EndNode.Mass, 1e-8f, "맨줄 끝");
         }
 
-        // 고무 막대찌 (게임의 찌 모델 크기, 꼬리 = 찌고무 위 끝): 꼬리 튜브의 굽힘 강성이 비스듬한 줄 쪽으로 당겨도 물 위에 섬
+        // 고무 막대찌 (게임의 값: 찌고무 가운데에서 10mm 위가 꼬리): 꼬리 튜브의 굽힘 강성이 비스듬한 줄 쪽으로 당겨도 물 위에 섬
         [Test]
         public void RubberFloat_StandsOnWater()
         {
             RigTackle tackle = CreateBare();
-            var data = new BobberData { bendStiffness = 0.5f, bendDamping = 0.5f };
+            var data = new BobberData { bendStiffness = 0.5f, bendDamping = 0.5f, mount = new BobberMountData("찌고무", 0.2f, 4f, 1200f, 10f) };
             data.SetModelShape(0.283f, 0.075f, 0.095f, 0.02f, 0.108f);
-            RigAttachment bobber = tackle.AttachBobber(data, tackle.Attach(new ConnectorData("찌고무", 0.2f, 4f, 1200f), 1.5f));
+            RigAttachment bobber = tackle.Attach(data, 1.5f);
             tackle.Attach(CreateSinker(), 0.3f);
             tackle.Attach(CreateHook(), 0f);
             Build(tackle, 5f);
@@ -573,7 +573,11 @@ namespace ClimbGames.ProjectF.Tests
             RigHingedBody body = bobber.HingedBody;
             Vector3 tail = body.Tail;
             Vector3 axis = body.Direction;
-            Assert.IsTrue(tackle.SetData(bobber, new BobberData { massG = 12f, centerOfMassMm = 100f, lengthMm = 300f, bendStiffness = 5f }));
+            BobberData createBobber(float linkMm)
+            {
+                return new BobberData { massG = 12f, centerOfMassMm = 100f, lengthMm = 300f, bendStiffness = 5f, mount = new BobberMountData { linkLengthMm = linkMm } };
+            }
+            Assert.IsTrue(tackle.SetData(bobber, createBobber(0f)));
             Assert.AreSame(body, bobber.HingedBody);
             Assert.Less(Vector3.Distance(tail, body.Tail), 1e-5f, "꼬리 자리는 그대로");
             Assert.Less(Vector3.Distance(axis, body.Direction), 1e-6f, "축은 그대로");
@@ -582,16 +586,16 @@ namespace ClimbGames.ProjectF.Tests
             Assert.AreEqual(0.005f, body.BendStiffness, 1e-6f, "굽힘 강성은 찌 값");
 
             // 찌홀더로 바꾸면 스냅 길이만큼 막대가 아래로 이어짐: 몸통 · 무게중심이 줄에서 그만큼 멀어짐. 굽힘 값은 그대로
-            Assert.IsTrue(tackle.SetData(bobber.Parent, new ConnectorData { linkLengthMm = 20f }));
+            Assert.IsTrue(tackle.SetData(bobber, createBobber(20f)));
             Assert.AreSame(body, bobber.HingedBody);
             Assert.AreEqual(0.32f, body.Shape.Length, 1e-5f, "길이");
             Assert.AreEqual(0.136f, body.Shape.BodyStart, 1e-5f, "몸통 시작");
             Assert.AreEqual(0.059f, body.Shape.BodyLength, 1e-5f, "몸통 길이는 그대로");
             Assert.AreEqual(0.12f, body.CenterOfMass, 1e-5f, "무게중심");
-            Assert.AreEqual(0.005f, body.BendStiffness, 1e-6f, "굽힘 강성은 연결구와 상관없음");
-            Assert.IsTrue(tackle.SetData(bobber.Parent, new ConnectorData()));
+            Assert.AreEqual(0.005f, body.BendStiffness, 1e-6f, "굽힘 강성은 고리까지 거리와 상관없음");
+            Assert.IsTrue(tackle.SetData(bobber, createBobber(0f)));
             Assert.AreEqual(0.3f, body.Shape.Length, 1e-5f, "찌고무로 되돌리면 찌 길이");
-            Assert.IsFalse(tackle.SetData(bobber, new ConnectorData()), "종류가 다른 데이터");
+            Assert.IsFalse(tackle.SetData(bobber, new BobberMountData()), "종류가 다른 데이터");
 
             // 봉돌을 무겁게: 봉돌 위 구간 장력이 그만큼 늘어남
             RigAttachment sinker = tackle.Find(RigItemKind.Sinker);

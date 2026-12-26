@@ -6,26 +6,24 @@ namespace ClimbGames.ProjectF
     // 설치 화면의 채비: 물리 없이 로드 끝에서 곧게 내린 줄 위에 장비를 놓음
     // - 로드 · 릴만 FishingRig 에 닮 (릴이 릴시트를 따라감). 줄이 없어 채비 물리는 만들어지지 않음
     // - 줄에 다는 장비는 채비에 달지 않은 프리팹을 TackleLayout 자리에 놓음. 장비 크기는 실제 그대로, 줄 길이는 늘 같음
-    // - 자리는 모델 가운데 (채비의 거리와 같은 기준). 바늘만 줄이 묶이는 점
+    // - 자리는 프리팹 원점 (채비의 거리와 같은 기준). 모델 크기는 장비끼리 겹치지 않게 놓을 때만 씀
     // - 줄은 릴 → 가이드 → 로드 끝 → 바늘을 직접 이어 그림
     [DefaultExecutionOrder(100)]
     public class TackleRigView : MonoBehaviour
     {
-        // 놓인 장비 하나 (찌는 연결구와 한 짝)
+        // 놓인 장비 하나
         public class Piece
         {
             public RigItem item;
             public FishingLineItem equipment;
-            public FishingConnector connector;  // 찌가 아니면 null
             public Size size;
-            public float position;              // 바늘에서 모델 가운데까지의 화면 자리 (m)
+            public float position;              // 바늘에서 프리팹 원점까지의 화면 자리 (m)
         }
 
         // 장비 모델이 줄에서 차지하는 길이 (m)
         public struct Size
         {
-            public float center;    // 물리점에서 자리(모델 가운데)까지. 로드 쪽 +
-            public float below;     // 자리에서 바늘 쪽 · 로드 쪽 모델 끝까지
+            public float below;     // 프리팹 원점에서 바늘 쪽 · 로드 쪽 모델 끝까지
             public float above;
         }
 
@@ -124,7 +122,7 @@ namespace ClimbGames.ProjectF
             {
                 pieces[i].position = layout.GetPosition(i);
                 lastPositions[pieces[i].item.placedOrder] = pieces[i].position;
-                Place(pieces[i], hook + Vector3.up * (pieces[i].position - pieces[i].size.center));
+                Place(pieces[i], hook + Vector3.up * pieces[i].position);
             }
         }
 
@@ -238,8 +236,8 @@ namespace ClimbGames.ProjectF
                 Vector2 span = top - bottom;
                 float ratio = span.sqrMagnitude > 1e-4f ? Mathf.Clamp01(Vector2.Dot(screenPoint - bottom, span) / span.sqrMagnitude) : 0f;
                 float distance = Vector2.Distance(screenPoint, bottom + span * ratio);
-                if (piece.connector != null && piece.equipment is FishingBobber)
-                    distance = Mathf.Min(distance, Vector2.Distance(screenPoint, viewCamera.WorldToScreenPoint(GetBounds(piece.equipment).center)));
+                if (piece.equipment is FishingBobber bobber)
+                    distance = Mathf.Min(distance, Vector2.Distance(screenPoint, viewCamera.WorldToScreenPoint(GetBounds(bobber.Body).center)));
                 if (distance < best)
                 {
                     best = distance;
@@ -290,14 +288,28 @@ namespace ClimbGames.ProjectF
             return size;
         }
 
-        // 막 만든 모델로 잼
+        // 막 만든 모델로 원점에서 줄 방향(+Y) 모델 끝까지 잼
         static Size Measure(Piece piece)
         {
-            // 몸통에 줄이 지나지 않는 찌는 옆으로 비켜 있으므로 연결구만큼만 자리를 차지함
-            FishingLineItem model = piece.connector != null ? piece.connector.GetLineModel(piece.equipment as FishingBobber) : piece.equipment;
-            model.GetLineExtent(out float bottom, out float top);
-            float center = piece.item.kind == RigItemKind.Hook ? 0f : (bottom + top) * 0.5f;
-            return new Size { center = center, below = Mathf.Max(0f, center - bottom), above = Mathf.Max(0f, top - center) };
+            // 몸통에 줄이 지나지 않는 찌는 옆으로 비켜 있으므로 줄에 다는 부분만큼만 자리를 차지함
+            Transform aside = IsLinePassing(piece) == false && piece.equipment is FishingBobber bobber ? bobber.Body : null;
+            Transform origin = piece.equipment.transform;
+            var size = new Size();
+            foreach (Renderer renderer in piece.equipment.GetComponentsInChildren<Renderer>(true))
+            {
+                if (aside != null && renderer.transform.IsChildOf(aside))
+                    continue;
+
+                Bounds bounds = renderer.localBounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f);
+                    float height = Vector3.Dot(renderer.transform.TransformPoint(bounds.center + Vector3.Scale(bounds.extents, corner)) - origin.position, origin.up);
+                    size.below = Mathf.Max(size.below, -height);
+                    size.above = Mathf.Max(size.above, height);
+                }
+            }
+            return size;
         }
 
         void AddTo(TackleLayout target, RigItem item, Size size)
@@ -308,49 +320,22 @@ namespace ClimbGames.ProjectF
 
         Piece Create(RigItem item)
         {
-            var piece = new Piece { item = item };
-            switch (item.kind)
-            {
-                case RigItemKind.Bobber:
-                    var spec = new FishingBobberSpec(item.specId);
-                    var connector = FishingEquipmentFactory.Create<FishingConnector, ConnectorData>(new FishingConnectorSpec(spec.connectorId), transform);
-                    var bobber = FishingEquipmentFactory.Create<FishingBobber, BobberData>(spec, transform);
-                    if (bobber != null && connector != null)
-                        bobber.SetConnector(connector);
-                    piece.connector = connector;
-                    piece.equipment = bobber;
-                    break;
-                case RigItemKind.Stopper:
-                    piece.equipment = FishingEquipmentFactory.Create<FishingStopper, RigItemData>(new FishingItemSpec(item.kind, item.specId), transform);
-                    break;
-                default:
-                    piece.equipment = FishingEquipmentFactory.Create<FishingItem, RigItemData>(new FishingItemSpec(item.kind, item.specId), transform);
-                    break;
-            }
-
-            if (piece.equipment != null)
-                return piece;
-
-            DestroyPiece(piece);
-            return null;
+            FishingLineItem equipment = FishingEquipmentFactory.CreateItem(item, transform);
+            return equipment != null ? new Piece { item = item, equipment = equipment } : null;
         }
 
+        // 프리팹 원점을 position 에 놓음
         static void Place(Piece piece, Vector3 position)
         {
             Vector3 axis = IsLinePassing(piece) ? Vector3.up : Quaternion.AngleAxis(FloatTilt, Vector3.forward) * Vector3.up;
-            if (piece.connector != null)
-            {
-                piece.connector.Snap();
-                piece.connector.Follow(position, Vector3.up, Vector3.down, axis, 1f);
-            }
             piece.equipment.Snap();
-            piece.equipment.Follow(position, Vector3.up, Vector3.down, axis, 1f);
+            piece.equipment.Follow(position + Vector3.up * piece.equipment.NodeOffset, Vector3.up, Vector3.down, axis, 1f);
         }
 
         // 줄이 찌 몸통을 지나는 구멍찌
         static bool IsLinePassing(Piece piece)
         {
-            return piece.connector != null && piece.connector.Data.IsLinePassing;
+            return piece.equipment is FishingInlineBobber;
         }
 
         static Bounds GetBounds(Component target)
@@ -365,8 +350,6 @@ namespace ClimbGames.ProjectF
         {
             if (piece.equipment != null)
                 Destroy(piece.equipment.gameObject);
-            if (piece.connector != null)
-                Destroy(piece.connector.gameObject);
         }
 
         // 릴에서 바늘까지. 도래에서 끊어 위 · 아래 고리에 각각 묶고, 가장 아래 도래 밑은 목줄

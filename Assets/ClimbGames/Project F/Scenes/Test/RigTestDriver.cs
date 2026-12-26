@@ -269,45 +269,21 @@ namespace ClimbGames.ProjectF
             return Keep(line, line != null && rig.Attach(line, asLeader));
         }
 
-        // 줄에 다는 장비 하나를 새로 만들어 닮. 찌는 비어 있는 첫 연결구에 매닮
+        // 줄에 다는 장비 하나를 새로 만들어 바늘에서 distance(m) 자리에 닮. 찌는 고무 막대찌
         public bool AddItem(RigItemKind kind, float distance)
         {
-            if (kind == RigItemKind.Connector)
-            {
-                var connector = FishingEquipmentFactory.Create<FishingConnector, ConnectorData>(new FishingConnectorSpec(0), rig.transform);
-                return Keep(connector, connector != null && rig.Attach(connector, distance));
-            }
-            if (kind == RigItemKind.Bobber)
-            {
-                var bobber = FishingEquipmentFactory.Create<FishingBobber, BobberData>(new FishingBobberSpec(2), rig.transform);
-                return Keep(bobber, bobber != null && rig.Attach(bobber, FindEmptyConnector()));
-            }
-
-            var item = FishingEquipmentFactory.Create<FishingItem, RigItemData>(new FishingItemSpec(kind, 0), rig.transform);
-            return Keep(item, item != null && rig.Attach(item, distance));
+            FishingLineItem item = FishingEquipmentFactory.CreateItem(new RigItem(kind, distance, kind == RigItemKind.Bobber ? 2 : 0), rig.transform);
+            return Keep(item, item != null && rig.Attach(item, distance + item.NodeOffset));
         }
 
-        // 장비 하나를 떼어 없앰 (연결구는 매달린 찌도)
+        // 장비 하나를 떼어 없앰
         public bool RemoveEquipment(FishingEquipment equipment)
         {
-            FishingLineItem child = rig.FindChild(equipment);
             if (rig.Detach(equipment) == false)
                 return false;
 
             Destroy(equipment.gameObject);
-            if (child != null)
-                Destroy(child.gameObject);
             return true;
-        }
-
-        FishingConnector FindEmptyConnector()
-        {
-            for (int i = 0; i < rig.Equipments.Count; i++)
-            {
-                if (rig.Equipments[i] is FishingConnector connector && connector.Attachment.Child == null)
-                    return connector;
-            }
-            return null;
         }
 
         static bool Keep(FishingEquipment equipment, bool isAttached)
@@ -344,10 +320,8 @@ namespace ClimbGames.ProjectF
                 AddItem(RigItemKind.Sinker, equipmentDistance);
             if (GUILayout.Button("도래"))
                 AddItem(RigItemKind.Swivel, equipmentDistance);
-            if (GUILayout.Button("찌고무"))
-                AddItem(RigItemKind.Connector, equipmentDistance);
             if (GUILayout.Button("찌"))
-                AddItem(RigItemKind.Bobber, 0f);
+                AddItem(RigItemKind.Bobber, equipmentDistance);
             GUILayout.EndHorizontal();
 
             FishingEquipment removed = null;

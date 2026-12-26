@@ -16,7 +16,7 @@ MonoBehaviour:
   m_GUID: 477fb22652da430489d382f8216e8e09
   m_SerializeEntries:
   - m_GUID: 0afbbc916f7945844bd7d04ee5006c6d
-    m_Address: FishingBobberStickRing
+    m_Address: FishingSnapBobber
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
@@ -27,11 +27,6 @@ MonoBehaviour:
     FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 1252840975d63c74ab54909c5426ebe7
     m_Address: UIPanelWorld
-    m_ReadOnly: 0
-    m_SerializedLabels: []
-    FlaggedDuringContentUpdateRestriction: 0
-  - m_GUID: 13a649da4c306864f8bab5493bac480c
-    m_Address: FishingConnectorHole
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
@@ -60,11 +55,6 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
-  - m_GUID: 3ceae376ce66a38438eaaa8eddf837ed
-    m_Address: FishingConnectorRubber
-    m_ReadOnly: 0
-    m_SerializedLabels: []
-    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 51cfb8ee4041c204ea445a54995259f5
     m_Address: FishingActor
     m_ReadOnly: 0
@@ -75,13 +65,8 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
-  - m_GUID: 590b4dccfc240254da3159a3fa5462b5
-    m_Address: FishingConnectorHolder
-    m_ReadOnly: 0
-    m_SerializedLabels: []
-    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 600beeae328e079418d3b03ccc9eb412
-    m_Address: FishingBobber
+    m_Address: FishingInlineBobber
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
@@ -96,7 +81,7 @@ MonoBehaviour:
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 86152eb6dab03e040b80338ac3d1e76e
-    m_Address: FishingBobberStickRubber
+    m_Address: FishingTubeBobber
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0

@@ -110,41 +110,30 @@ namespace ClimbGames.ProjectF
             return true;
         }
 
-        // 봉돌 · 도래 · 바늘 · 수중찌를 바늘에서 distance(m) 자리에 닮 (바늘은 무시). 바늘은 하나만
-        // 미끄러지는 장비(수중찌, 구멍 연결구)의 distance 는 처음 놓는 자리. 그 뒤 자리는 물리가 정함
-        public bool Attach(FishingItem equipment, float distance)
+        // 줄에 다는 장비를 바늘에서 물리점까지 distance(m) 자리에 닮 (바늘은 무시). 바늘은 하나만
+        // - 미끄러지는 장비(수중찌, 구멍찌, 찌홀더에 건 찌)의 distance 는 처음 놓는 자리. 그 뒤 자리는 물리가 정함
+        // - 찌멈춤은 노드 없이 줄 위 표시: 미끄러지는 찌가 바늘에서 이보다 멀어지지 못함 (반유동 수심)
+        public bool Attach(FishingLineItem equipment, float distance)
         {
-            return AttachItem(equipment, distance);
-        }
-
-        public bool Attach(FishingConnector equipment, float distance)
-        {
-            return AttachItem(equipment, distance);
-        }
-
-        // 찌멈춤을 바늘에서 distance(m) 줄 위에 닮 (노드 없음): 미끄러지는 찌가 바늘에서 이보다 멀어지지 못함 (반유동 수심)
-        public bool Attach(FishingStopper equipment, float distance)
-        {
-            return AttachItem(equipment, distance);
-        }
-
-        // 찌를 연결구에 매닮. 연결구가 이 채비에 없거나 이미 찌가 있으면 false
-        public bool Attach(FishingBobber equipment, FishingConnector connector)
-        {
-            if (CanAttach(equipment) == false || connector == null || connector.Rig != this)
+            if (CanAttach(equipment) == false)
                 return false;
 
-            equipment.ReadModelShape();
-            RigAttachment attachment = tackle.AttachBobber(equipment.Data, connector.Attachment);
+            SyncGather();
+            var bobber = equipment as FishingBobber;
+            if (bobber != null)
+                bobber.ReadModelShape();
+            RigAttachment attachment = bobber != null ? tackle.Attach(bobber.Data, distance) : tackle.Attach(equipment.GearData as RigItemData, distance);
             if (attachment == null)
                 return false;
 
-            equipment.SetConnector(connector);
-            FinishAttach(equipment, attachment);
+            equipment.OnAttached(this, attachment);
+            equipment.Snap();
+            SetItemActive(equipment, IsBuilt);
+            AddEquipment(equipment);
             return true;
         }
 
-        // 장비를 뗌. 연결구를 떼면 찌도 함께 떨어짐. 달린 장비가 아니거나 지금 바꿀 수 없으면 false
+        // 장비를 뗌. 달린 장비가 아니거나 지금 바꿀 수 없으면 false
         public bool Detach(FishingEquipment equipment)
         {
             if (equipment == null || equipment.Rig != this || CanChangeEquipment == false)
@@ -153,19 +142,7 @@ namespace ClimbGames.ProjectF
             return Remove(equipment);
         }
 
-        // 장비에 매달린 장비: 연결구에 매단 찌 (없으면 null)
-        public FishingLineItem FindChild(FishingEquipment equipment)
-        {
-            RigAttachment child = equipment is FishingLineItem parent ? parent.Attachment?.Child : null;
-            for (int i = 0; i < equipments.Count && child != null; i++)
-            {
-                if (equipments[i] is FishingLineItem item && item.Attachment == child)
-                    return item;
-            }
-            return null;
-        }
-
-        // 떼지 않고 없앤 장비: 하던 동작을 끝내고 뗌. 연결구를 없애면 매달린 찌도 없앰 (떼어 낸 찌를 맡을 쪽이 없음)
+        // 떼지 않고 없앤 장비: 하던 동작을 끝내고 뗌
         internal void OnEquipmentDestroyed(FishingEquipment equipment)
         {
             if (IsBuilt)
@@ -175,37 +152,12 @@ namespace ClimbGames.ProjectF
                 reelInTimer = 0f;
             }
 
-            FishingLineItem child = FindChild(equipment);
             Remove(equipment);
-            if (child != null)
-                Destroy(child.gameObject);
         }
 
         bool CanAttach(FishingEquipment equipment)
         {
             return equipment != null && equipment.IsAttached == false && CanChangeEquipment;
-        }
-
-        bool AttachItem<TData>(FishingLineItem<TData> equipment, float distance) where TData : RigItemData, new()
-        {
-            if (CanAttach(equipment) == false)
-                return false;
-
-            SyncGather();
-            RigAttachment attachment = tackle.Attach(equipment.Data, distance);
-            if (attachment == null)
-                return false;
-
-            FinishAttach(equipment, attachment);
-            return true;
-        }
-
-        void FinishAttach(FishingLineItem item, RigAttachment attachment)
-        {
-            item.OnAttached(this, attachment);
-            item.Snap();
-            SetItemActive(item, IsBuilt);
-            AddEquipment(item);
         }
 
         void FinishAttach(FishingEquipment equipment)
@@ -227,7 +179,6 @@ namespace ClimbGames.ProjectF
         // 물리에서 빼지 못하면 아무것도 바꾸지 않고 false
         bool Remove(FishingEquipment equipment)
         {
-            FishingLineItem child = FindChild(equipment);
             if (equipment == rod)
             {
                 Suspend();
@@ -257,22 +208,13 @@ namespace ClimbGames.ProjectF
                 return false;
             }
 
-            Release(equipment);
-            if (child != null)
-                Release(child);
+            equipments.Remove(equipment);
+            equipment.OnDetached();
             if (IsBuilt)
                 OnTopologyChanged();
 
             OnEquipmentChanged(equipment, EquipmentChange.Detached);
-            if (child != null)
-                OnEquipmentChanged(child, EquipmentChange.Detached);
             return true;
-        }
-
-        void Release(FishingEquipment equipment)
-        {
-            equipments.Remove(equipment);
-            equipment.OnDetached();
         }
 
         // 값이 바뀐 장비를 물리에 넣음 (스텝 전, 다시 만들기 전)
@@ -312,10 +254,9 @@ namespace ClimbGames.ProjectF
             else if (equipment is FishingLineItem item)
             {
                 // 거리는 고쳤을 때만 넣음 (달 때 상한보다 멀리 단 장비가 다른 값을 고칠 때 당겨지지 않게)
-                // 매달린 장비(찌)의 거리는 보기만 하므로 넣지 않음
                 RigAttachment attachment = item.Attachment;
                 tackle.SetData(attachment, item.GearData);
-                if (attachment.Parent == null && Mathf.Abs(item.Distance - attachment.Distance) > 1e-5f)
+                if (Mathf.Abs(item.Distance - attachment.Distance) > 1e-5f)
                     tackle.SetDistance(attachment, LimitDistance(attachment, item.Distance));
             }
         }

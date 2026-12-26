@@ -149,75 +149,40 @@ namespace ClimbGames.ProjectF
         }
     }
 
-    // 찌 연결구
-    [Serializable]
-    public class FishingConnectorSpec : FishingGearSpec<ConnectorData>
-    {
-        // 0 찌고무 (고정, 고무 막대찌를 꽂음), 2 구멍 (유동, 줄이 몸통을 지남), 3 찌홀더 (유동, 스냅에 고리 막대찌를 검). 1 은 비어 있음
-        public FishingConnectorSpec(int connectorId)
-        {
-            if (connectorId == 3)
-            {
-                // 찌홀더: T 자 관이 줄을 타고 미끄러지고, 다리 끝 스냅에 찌 고리를 검 (막대찌 반유동). 줄은 찌를 줄 방향으로 돌리지 않음
-                // 질량 · 밀도: 플라스틱 관 + 금속 스냅 어림값. 마찰: 나일론 ↔ 플라스틱 약 0.2 (대략값)
-                id = 3;
-                prefab = "FishingConnectorHolder";
-                var holder = new ConnectorData("찌홀더", 0.5f, 6f, 1500f, 27f);
-                holder.WithSliding(0.2f);
-                data = holder;
-                return;
-            }
-
-            if (connectorId == 2)
-            {
-                // 구멍찌의 몸통 구멍(파이프): 줄이 지나 미끄러짐 (반유동 · 전유동). 부품이 없어 질량 거의 0, 모델 없음
-                // 위 구멍을 당기는 줄이 찌를 줄에 맞춤
-                // 마찰: 나일론 ↔ 플라스틱 약 0.2 (대략값)
-                id = 2;
-                prefab = "FishingConnectorHole";
-                data = new ConnectorData("구멍(파이프)", 0.01f, 1f, 1200f).WithLinePassing(0.2f);
-                return;
-            }
-
-            id = 0;
-            prefab = "FishingConnectorRubber";
-            data = new ConnectorData("찌고무", 0.2f, 4f, 1200f);
-        }
-    }
-
-    // 찌: 같은 거리의 연결구(RigItemKind.Connector)에 꼬리로 매달림
+    // 찌: 줄에 다는 부분(찌고무 · 찌홀더 · 구멍)까지 한 장비
     [Serializable]
     public class FishingBobberSpec : FishingGearSpec<BobberData>
     {
-        public int connectorId;     // 맞는 연결구 스펙 (채비 씬에서 찌와 함께 닮)
-
         // 0 알찌 (구멍찌), 1 고리 막대찌 (찌홀더에 검), 2 고무 막대찌 (찌고무에 꽂음). 모양은 프리팹 모델(RigModelShape)이 정함
         // 굽힘 강성 · 감쇠: 고무 막대찌만 꼬리의 휘는 튜브가 줄 방향으로 되돌림. 나머지는 자유롭게 돌고 약한 감쇠만 (알찌가 뒤집혀 떨어지면 물에서 약 0.7초에 섬)
+        // 줄 구멍 마찰: 나일론 ↔ 플라스틱 약 0.2 (대략값)
         public FishingBobberSpec(int bobberId)
         {
             if (bobberId == 1)
             {
+                // 찌홀더: T 자 관이 줄을 타고 미끄러지고, 다리 끝 스냅에 찌 고리를 검 (막대찌 반유동). 줄은 찌를 줄 방향으로 돌리지 않음
+                // 질량 · 밀도: 플라스틱 관 + 금속 스냅 어림값. 27mm: 관 가운데에서 스냅 끝까지
                 id = 1;
-                connectorId = 3;
-                prefab = "FishingBobberStickRing";
-                data = new BobberData { name = "고리 막대찌", bendStiffness = 0f, bendDamping = 0.2f };
+                prefab = "FishingSnapBobber";
+                data = new BobberData { name = "고리 막대찌", bendStiffness = 0f, bendDamping = 0.2f, mount = new BobberMountData("찌홀더", 0.5f, 6f, 1500f, 27f) };
+                data.mount.WithSliding(0.2f);
                 return;
             }
 
             if (bobberId == 2)
             {
                 // 강성은 찌의 m·g·r 약 8.5 보다 훨씬 약해 공중에서 찌가 줄 밑으로 늘어지고, 물에서 비스듬한 줄을 따라 거의 기울지 않음
+                // 10mm: 찌고무 가운데에서 찌를 꽂는 위 끝까지
                 id = 2;
-                connectorId = 0;
-                prefab = "FishingBobberStickRubber";
-                data = new BobberData { name = "고무 막대찌", bendStiffness = 0.5f, bendDamping = 0.5f };
+                prefab = "FishingTubeBobber";
+                data = new BobberData { name = "고무 막대찌", bendStiffness = 0.5f, bendDamping = 0.5f, mount = new BobberMountData("찌고무", 0.2f, 4f, 1200f, 10f) };
                 return;
             }
 
+            // 구멍찌의 몸통 구멍(파이프): 줄이 지나 미끄러짐 (반유동 · 전유동). 부품이 없어 질량 거의 0. 위 구멍을 당기는 줄이 찌를 줄에 맞춤
             id = 0;
-            connectorId = 2;
-            prefab = "FishingBobber";
-            data = new BobberData { name = "알찌", bendStiffness = 0f, bendDamping = 0.2f };
+            prefab = "FishingInlineBobber";
+            data = new BobberData { name = "알찌", bendStiffness = 0f, bendDamping = 0.2f, mount = new BobberMountData("구멍(파이프)", 0.01f, 1f, 1200f).WithLinePassing(0.2f) };
         }
     }
 
@@ -227,7 +192,7 @@ namespace ClimbGames.ProjectF
     {
         public RigItemKind kind;
         public int specId;
-        [Min(0f)] public float distance;    // 바늘에서, 줄에 직접 달리는 모델(막대찌는 연결구)의 가운데까지의 줄 길이 (m). 바늘은 0 (줄이 묶이는 점)
+        [Min(0f)] public float distance;    // 바늘에서 프리팹 원점까지의 줄 길이 (m). 원점은 줄에 직접 달리는 모델(막대찌는 찌고무 · 찌홀더)의 가운데, 바늘은 0 (줄이 묶이는 점)
         [NonSerialized] public int placedOrder;     // 채비 씬에서 놓은 순서 (클수록 나중, 장비마다 다름, 설치 화면에서만 씀)
 
         public RigItem(RigItemKind kind, float distance, int specId = 0)
@@ -251,7 +216,6 @@ namespace ClimbGames.ProjectF
         public static RigSetup CreateBobberRig()
         {
             var setup = new RigSetup();
-            setup.items.Add(new RigItem(RigItemKind.Connector, 1.5f));
             setup.items.Add(new RigItem(RigItemKind.Bobber, 1.5f, 2));
             setup.items.Add(new RigItem(RigItemKind.Sinker, 0.3f));
             setup.items.Add(new RigItem(RigItemKind.Hook, 0f));
@@ -271,7 +235,6 @@ namespace ClimbGames.ProjectF
         public static RigSetup CreateLeaderRig()
         {
             var setup = new RigSetup();
-            setup.items.Add(new RigItem(RigItemKind.Connector, 1.5f));
             setup.items.Add(new RigItem(RigItemKind.Bobber, 1.5f, 2));
             setup.items.Add(new RigItem(RigItemKind.Sinker, 0.6f));
             setup.items.Add(new RigItem(RigItemKind.Swivel, 0.5f));
@@ -294,7 +257,7 @@ namespace ClimbGames.ProjectF
         // 홀더가 수면보다 꼬리 막대 + 스냅 길이만큼 아래에 있어, 찌멈춤이 같은 자리여도 바늘은 구멍찌보다 그만큼 깊음
         public static RigSetup CreateStickHalfSlidingRig(float depth = 2f)
         {
-            RigSetup setup = CreateSlidingRig(3, 1);
+            RigSetup setup = CreateSlidingRig(1);
             setup.items.Insert(0, new RigItem(RigItemKind.Stopper, depth));
             return setup;
         }
@@ -302,14 +265,13 @@ namespace ClimbGames.ProjectF
         // 전유동 채비: 반유동에서 찌멈춤이 없음 (바닥까지 계속 가라앉음)
         public static RigSetup CreateFullSlidingRig()
         {
-            return CreateSlidingRig(2, 0);
+            return CreateSlidingRig(0);
         }
 
-        // 유동 채비의 찌멈춤 아래: 찌(연결구 connectorId 에 매달림) + 수중찌 + 도래 + (목줄) + 바늘
-        static RigSetup CreateSlidingRig(int connectorId, int bobberId)
+        // 유동 채비의 찌멈춤 아래: 찌 + 수중찌 + 도래 + (목줄) + 바늘
+        static RigSetup CreateSlidingRig(int bobberId)
         {
             var setup = new RigSetup();
-            setup.items.Add(new RigItem(RigItemKind.Connector, 0.6f, connectorId));
             setup.items.Add(new RigItem(RigItemKind.Bobber, 0.6f, bobberId));
             setup.items.Add(new RigItem(RigItemKind.UnderwaterFloat, 0.55f));
             setup.items.Add(new RigItem(RigItemKind.Swivel, 0.5f));

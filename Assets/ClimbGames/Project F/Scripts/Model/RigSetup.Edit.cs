@@ -4,7 +4,6 @@ using UnityEngine;
 namespace ClimbGames.ProjectF
 {
     // 채비 조합 고치기 (채비 씬): 달기 · 떼기 · 옮기기 · 바꾸기 · 목줄
-    // - 찌와 연결구는 한 짝으로 다룸: 찌를 달면 맞는 연결구가 같은 거리에 달리고, 떼면 함께 떨어짐
     // - 고른 장비만 옮기고 다른 장비의 거리는 바꾸지 않음. 놓을 자리에 다른 장비가 있으면 다음 빈자리로 넘어감 (FindFree)
     // - 줄을 타는 장비(구멍찌 · 찌홀더 · 수중찌)도 놓은 거리 그대로. 아래 장비까지 내려가는 것은 물리가 함. 게임은 다 내려간 자리에서 시작 (CreateSettled)
     public partial class RigSetup
@@ -46,13 +45,13 @@ namespace ClimbGames.ProjectF
             return settled;
         }
 
-        // 연결구를 뺀 장비 (연결구는 찌에 딸림). 바늘부터 로드 쪽 순서
+        // 줄에 다는 장비. 바늘부터 로드 쪽 순서
         public List<RigItem> GetPieces()
         {
             var pieces = new List<RigItem>();
             for (int i = items.Count - 1; i >= 0; i--)
             {
-                if (items[i] == null || items[i].kind == RigItemKind.Connector)
+                if (items[i] == null)
                     continue;
 
                 // 같은 거리면 목록 순서를 지킴 (목록은 로드 쪽부터)
@@ -68,7 +67,7 @@ namespace ClimbGames.ProjectF
         public static bool IsSliding(RigItem item)
         {
             if (item.kind == RigItemKind.Bobber)
-                return new FishingConnectorSpec(new FishingBobberSpec(item.specId).connectorId).data.isSliding;
+                return new FishingBobberSpec(item.specId).data.mount.isSliding;
             return item.kind == RigItemKind.UnderwaterFloat;
         }
 
@@ -170,7 +169,6 @@ namespace ClimbGames.ProjectF
                 return;
 
             Place(item, item.distance, 0);
-            SetPieces(GetPieces());     // 찌마다 맞는 연결구로
         }
 
         // 목줄의 줄을 정함. 도래가 없으면 기본 도래를 함께 닮
@@ -295,7 +293,7 @@ namespace ClimbGames.ProjectF
             return distance > MaxItemDistance ? Mathf.Round(distance * 10f) * 0.1f : Mathf.Round(distance * 100f) * 0.01f;
         }
 
-        // 거리 순으로 세우고, 찌마다 연결구를 붙여 목록(로드 쪽부터)을 다시 만듦. 거리는 바꾸지 않음
+        // 거리 순으로 세워 목록(로드 쪽부터)을 다시 만듦. 거리는 바꾸지 않음
         void SetPieces(List<RigItem> pieces)
         {
             for (int i = 1; i < pieces.Count; i++)
@@ -309,12 +307,7 @@ namespace ClimbGames.ProjectF
 
             items.Clear();
             for (int i = pieces.Count - 1; i >= 0; i--)
-            {
-                RigItem piece = pieces[i];
-                if (piece.kind == RigItemKind.Bobber)
-                    items.Add(new RigItem(RigItemKind.Connector, piece.distance, new FishingBobberSpec(piece.specId).connectorId));
-                items.Add(piece);
-            }
+                items.Add(pieces[i]);
         }
     }
 }

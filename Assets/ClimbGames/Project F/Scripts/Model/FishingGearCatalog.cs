@@ -83,7 +83,7 @@ namespace ClimbGames.ProjectF
             foreach (int id in Bobbers)
             {
                 var bobber = new FishingBobberSpec(id);
-                Add(result, TackleCategory.Bobber, RigItemKind.Bobber, id, bobber.data.name, $"{new FishingConnectorSpec(bobber.connectorId).data.name}로 연결");
+                Add(result, TackleCategory.Bobber, RigItemKind.Bobber, id, bobber.data.name, $"{bobber.data.mount.name}로 연결");
             }
             foreach (int id in Sinkers)
                 AddItem(result, TackleCategory.Sinker, RigItemKind.Sinker, id, "줄에 고정");

@@ -37,7 +37,7 @@ namespace ClimbGames.ProjectF
             serializedObject.Update();
             EditorGUILayout.LabelField("모델 로컬 단위. 씬에서 점을 끌어 조절할 수 있음", EditorStyles.miniLabel);
 
-            EditorGUILayout.PropertyField(tailProperty, new GUIContent("꼬리", "연결구에 붙는 점"));
+            EditorGUILayout.PropertyField(tailProperty, new GUIContent("꼬리", "찌고무 · 찌홀더에 붙는 점, 구멍찌는 아래 구멍"));
             EditorGUILayout.PropertyField(axisProperty, new GUIContent("축", "꼬리 → 머리 방향"));
             EditorGUILayout.PropertyField(lengthProperty, new GUIContent("길이", "꼬리 ~ 머리"));
             float length = Mathf.Max(0f, lengthProperty.floatValue);

@@ -1,5 +1,145 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &2520955212252138115
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 674352238372862909}
+  - component: {fileID: 8525438444332878851}
+  - component: {fileID: 4312596694440400589}
+  m_Layer: 8
+  m_Name: Body
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &674352238372862909
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2520955212252138115}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.01, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2590806546897543690}
+  m_Father: {fileID: 9000334751269211658}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8525438444332878851
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2520955212252138115}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ef18c7166f1070041a8e1f94511633d7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.RigModelShape
+  tail: {x: 0, y: 0, z: 0}
+  axis: {x: 0, y: 1, z: 0}
+  length: 0.283
+  bodyStart: 0.075
+  bodyEnd: 0.17
+  centerOfMass: 0.108
+  diameter: 0.02
+--- !u!114 &4312596694440400589
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2520955212252138115}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6b4a75716b75ce489d50928e7264bdf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.BobberTail
+  bones:
+  - {fileID: 2082454433337210465}
+  - {fileID: 8792313983856903233}
+  - {fileID: 4928870519966060540}
+  - {fileID: 8315475153081095610}
+  - {fileID: 7041046902049730229}
+  - {fileID: 628514094030646371}
+  - {fileID: 6120151051834175292}
+  - {fileID: 1917288107420650454}
+  - {fileID: 6371564282857979667}
+  length: 0.025
+--- !u!1 &3755317186697422465
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1772880408208693008}
+  m_Layer: 8
+  m_Name: Mount
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1772880408208693008
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3755317186697422465}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 6967927412424341980}
+  - {fileID: 1726510711525357153}
+  m_Father: {fileID: 9000334751269211658}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &5245261094895304282
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1726510711525357153}
+  m_Layer: 8
+  m_Name: Joint
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1726510711525357153
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5245261094895304282}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.01, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1772880408208693008}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &8912687333025204978
 GameObject:
   m_ObjectHideFlags: 0
@@ -9,11 +149,9 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 9000334751269211658}
-  - component: {fileID: 5153330988743511523}
   - component: {fileID: 5967404543889510302}
-  - component: {fileID: 40103039980065447}
   m_Layer: 8
-  m_Name: FishingBobberStickRubber
+  m_Name: FishingTubeBobber
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -32,28 +170,10 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 2590806546897543690}
+  - {fileID: 1772880408208693008}
+  - {fileID: 674352238372862909}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &5153330988743511523
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8912687333025204978}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ef18c7166f1070041a8e1f94511633d7, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.RigModelShape
-  tail: {x: 0, y: 0, z: 0}
-  axis: {x: 0, y: 1, z: 0}
-  length: 0.283
-  bodyStart: 0.075
-  bodyEnd: 0.17
-  centerOfMass: 0.108
-  diameter: 0.02
 --- !u!114 &5967404543889510302
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -63,56 +183,43 @@ MonoBehaviour:
   m_GameObject: {fileID: 8912687333025204978}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cb595c993f7dc0d4ea9da031aaa3ccb8, type: 3}
+  m_Script: {fileID: 11500000, guid: 8e9b810ddbefe6a4d9f0c49ad60406cf, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.FishingBobber
-  upperTie: {fileID: 0}
-  lowerTie: {fileID: 0}
+  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.FishingTubeBobber
+  upperTie: {fileID: 6967927412424341980}
+  lowerTie: {fileID: 2365738004851417459}
   distance: 0
   data:
     name: "\uACE0\uBB34 \uB9C9\uB300\uCC0C"
+    mount:
+      name: "\uCC0C\uACE0\uBB34"
+      kind: 3
+      massG: 0.2
+      diameterMm: 4
+      density: 1200
+      isSliding: 0
+      slideFriction: 0.2
+      linkLengthMm: 10
+      linePath: 0
     massG: 8
     buoyancyG: 12
     surfaceDamping: 0
     bendStiffness: 0.5
     bendDamping: 0.5
-    lengthMm: 283
-    bodyStartMm: 75
-    heightMm: 95
-    diameterMm: 20
-    centerOfMassMm: 108
-  lineHole: {fileID: 0}
-  bendTail: {fileID: 40103039980065447}
---- !u!114 &40103039980065447
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8912687333025204978}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d6b4a75716b75ce489d50928e7264bdf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ClimbGames.ProjectF.BobberTail
-  bones:
-  - {fileID: 2082454433337210465}
-  - {fileID: 8792313983856903233}
-  - {fileID: 4928870519966060540}
-  - {fileID: 8315475153081095610}
-  - {fileID: 7041046902049730229}
-  - {fileID: 628514094030646371}
-  - {fileID: 6120151051834175292}
-  - {fileID: 1917288107420650454}
-  - {fileID: 6371564282857979667}
-  length: 0.025
+    lengthMm: 238
+    bodyStartMm: 116
+    heightMm: 59
+    diameterMm: 38
+    centerOfMassMm: 145
+  joint: {fileID: 1726510711525357153}
+  bendTail: {fileID: 4312596694440400589}
 --- !u!1001 &2629782974428136929
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 9000334751269211658}
+    m_TransformParent: {fileID: 674352238372862909}
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
       propertyPath: m_LocalPosition.x
@@ -264,4 +371,83 @@ Transform:
 Transform:
   m_CorrespondingSourceObject: {fileID: -2415531034204094048, guid: 3e3355cda0477334dbaa41b20baca2b9, type: 3}
   m_PrefabInstance: {fileID: 2629782974428136929}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &7438174640377110071
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1772880408208693008}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.01
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -6657255913395563323, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: -6120365109880783804, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+      propertyPath: m_Name
+      value: Connector_Rubber_Model
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+--- !u!4 &2365738004851417459 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5182937573511692100, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+  m_PrefabInstance: {fileID: 7438174640377110071}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6967927412424341980 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 0df11a5084912f64aa2a84666785a875, type: 3}
+  m_PrefabInstance: {fileID: 7438174640377110071}
   m_PrefabAsset: {fileID: 0}
